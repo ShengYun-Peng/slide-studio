@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""4K vector-derived clean metallic face with a transient cinematic rim reveal.
+No final extrusion, bevel border, black shadow, or raster-mask enlargement.
+"""
+from pathlib import Path
+import sys,json,hashlib,subprocess,argparse
+import numpy as np
+from PIL import Image,ImageFilter,ImageDraw
+import fitz
+R=Path(__file__).resolve().parent;TMP=R.parents[2]
+sys.path.insert(0,str(TMP/'polish-v59/cybercab/build-deps'))
+import imageio_ffmpeg
+FF=imageio_ffmpeg.get_ffmpeg_exe();W,H,FPS,N=3840,2160,60,240;S=2
+ROI=(370*S,248*S,1550*S,680*S);x0,y0,x1,y1=ROI;RW,RH=x1-x0,y1-y0
+Y,X=np.mgrid[y0:y1,x0:x1].astype(np.float32)/S
+CAR=TMP/'polish-v62/cybercab/delivery/cybercab-cinematic-loop-1080p60.mp4'
+def sm(a,b,t):
+ z=np.clip((t-a)/(b-a),0,1);return z*z*(3-2*z)
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+title=Image.open(R/'source/title-mask-4k.png').getchannel('A')
+doc=fitz.open(R/'source/current-red-logo.pdf');pix=doc[0].get_pixmap(matrix=fitz.Matrix(8,8),alpha=True)
+logo=Image.frombytes('RGBA',[pix.width,pix.height],pix.samples).getchannel('A').resize((220,220),Image.Resampling.LANCZOS)
+lmask=Image.new('L',(W,H),0);lmask.paste(logo,(1810,556));lmask.save(R/'source/logo-mask-4k.png')
+def material(im):
+ im=im.crop(ROI);a=np.asarray(im,dtype=np.float32)/255
+ inner=np.asarray(im.filter(ImageFilter.MinFilter(5)),dtype=np.float32)/255
+ outer=np.asarray(im.filter(ImageFilter.MaxFilter(3)),dtype=np.float32)/255-a
+ halo=np.asarray(im.filter(ImageFilter.GaussianBlur(5)),dtype=np.float32)/255
+ return dict(a=a,edge=np.maximum(0,a-inner),outer=np.maximum(0,outer),halo=halo)
+T=material(title);L=material(lmask)
+def over(rgb,alpha,color,a):
+ aa=np.clip(a,0,1)[...,None];rgb[:]=color*aa+rgb*(1-aa);alpha[:]=aa[:,:,0]+alpha*(1-aa[:,:,0])
+def render(t):
+ rgb=np.zeros((RH,RW,3),np.float32);alpha=np.zeros((RH,RW),np.float32)
+ reveal=float(sm(.72,3.34,t));faceopacity=float(sm(.48,1.55,t));edgeenv=float(sm(.05,.24,t)*(1-sm(2.55,3.7,t)))
+ center=380+1170*float(sm(.20,2.45,t));spot=np.exp(-.5*((X-center)/88)**2)
+ lower=np.sqrt((X-960)**2+(1.55*(Y-634))**2);wave=np.exp(-.5*((lower-690*sm(.10,1.42,t))/28)**2)
+ v=np.clip((Y-450)/188,0,1)
+ # A restrained soft platinum reflection, without a hard dark midline.
+ metal=.94-.105*v-.035*np.exp(-.5*((v-.66)/.18)**2)+.025*np.exp(-.5*((v-.27)/.16)**2)
+ lightness=.025+.975*reveal;base=np.stack([metal*.975,metal*.985,metal],axis=2)*lightness
+ for mat,islogo in[(T,False),(L,True)]:
+  a,e,outer=mat['a'],mat['edge'],mat['outer']
+  if islogo:
+   face=np.zeros_like(rgb);lv=np.clip((Y-278)/110,0,1)
+   face[:,:,0]=(.88+.075*(1-lv))*(.04+.96*reveal);face[:,:,1]=(.065+.025*(1-lv))*(.04+.96*reveal);face[:,:,2]=(.09+.025*(1-lv))*(.04+.96*reveal)
+   ld=np.sqrt((X-960)**2+(1.25*(Y-285))**2);beam=np.exp(-.5*((ld-145*sm(.35,1.7,t))/12)**2);glint=(beam*.85+spot*.30)*edgeenv
+  else:face=base;glint=(spot*.90+wave*.95)*edgeenv
+  over(rgb,alpha,face,a*faceopacity)
+  rim=(e*.90+outer*.20)*glint;warm=.5+.5*np.sin((X-400)/1200*np.pi)
+  spec=np.stack([.88+.12*warm,.95+.05*warm,np.ones_like(X)],axis=2)
+  over(rgb,alpha,spec,np.clip(rim,0,.97))
+  halo=np.maximum(0,mat['halo']-a*.95)*glint*.055;over(rgb,alpha,spec,halo)
+ sheenenv=float(sm(1.75,2.12,t)*(1-sm(3.12,3.68,t)));sheenX=330+1380*float(sm(1.72,3.42,t));stripe=np.exp(-.5*((X+.24*(Y-540)-sheenX)/95)**2)
+ over(rgb,alpha,np.array([1.,.995,.98]),T['a']*stripe*sheenenv*.15)
+ if t<=0:alpha[:]=0;rgb[:]=0
+ straight=np.zeros_like(rgb);np.divide(rgb,alpha[...,None],out=straight,where=alpha[...,None]>1e-6)
+ rgba=np.zeros((H,W,4),np.uint8);rgba[y0:y1,x0:x1,:3]=np.rint(np.clip(straight,0,1)*255);rgba[y0:y1,x0:x1,3]=np.rint(alpha*255)
+ return rgba
+
+def comp(rgba,b):
+ im=np.asarray(Image.fromarray(rgba).resize((1920,1080),Image.Resampling.LANCZOS));a=im[:,:,3:4].astype(np.float32)/255
+ return np.rint(b*(1-a)+im[:,:,:3]*a).clip(0,255).astype(np.uint8)
+def bg(t):
+ raw=subprocess.check_output([FF,'-loglevel','error','-ss',str(max(0,t-1.6)%5.183333),'-i',str(CAR),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
+ return np.frombuffer(raw,np.uint8).reshape(1080,1920,3).astype(np.float32)*(float(sm(1.6,3.4,t))*.92)
+ap=argparse.ArgumentParser();ap.add_argument('--stills-only',action='store_true');args=ap.parse_args()
+times=[0,.4,.85,1.3,1.8,2.3,2.8,3.4,3.983333]
+thumbs=[]
+for t in times:
+ fr=render(t);Image.fromarray(fr).save(R/'qa'/f'alpha-{t:.2f}.png');im=Image.fromarray(comp(fr,bg(t)));im.save(R/'qa'/f'preview-{t:.2f}.jpg',quality=96);thumbs.append(im.resize((640,360)))
+contact=Image.new('RGB',(1920,1125),(15,15,15));dd=ImageDraw.Draw(contact)
+for i,(im,t)in enumerate(zip(thumbs,times)):
+ xx=(i%3)*640;yy=(i//3)*375;contact.paste(im,(xx,yy+15));dd.text((xx+12,yy),f'{t:.2f} sec',fill='white')
+contact.save(R/'qa/contact.jpg',quality=95)
+Image.fromarray(render(0)).save(R/'delivery/poster-first.png');Image.fromarray(render(239/60)).save(R/'delivery/poster-last.png')
+if args.stills_only:raise SystemExit(0)
+movie=R/'delivery/tesla-clean-title-4k60-alpha.mov';preview=R/'qa/preview-native-timing.mp4'
+out=subprocess.Popen([FF,'-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgba','-s',f'{W}x{H}','-r','60','-i','-','-an','-c:v','prores_ks','-profile:v','4','-pix_fmt','yuva444p10le','-alpha_bits','16','-movflags','+faststart',str(movie)],stdin=subprocess.PIPE)
+pv=subprocess.Popen([FF,'-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1920x1080','-r','60','-i','-','-an','-c:v','libx264','-preset','fast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',str(preview)],stdin=subprocess.PIPE)
+bgr=subprocess.Popen([FF,'-loglevel','error','-stream_loop','-1','-i',str(CAR),'-an','-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE)
+last=None
+for n in range(480):
+ t=n/FPS
+ if n<N:last=render(t);out.stdin.write(last.tobytes())
+ raw=bgr.stdout.read(1920*1080*3) if n>=96 else bytes(1920*1080*3)
+ if len(raw)!=1920*1080*3:raise ValueError('Background decoder ended early')
+ scene=np.frombuffer(raw,np.uint8).reshape(1080,1920,3).astype(np.float32)*sm(1.6,3.4,t)*.92
+ pv.stdin.write(comp(last,scene).tobytes())
+ if n%60==0:print(f'tesla {n}/480',flush=True)
+for proc in[out,pv]:proc.stdin.close();assert proc.wait()==0
+bgr.terminate();bgr.stdout.close();bgr.wait()
+manifest={'status':'RENDERED_PENDING_DECODE_QA','slide':145,'slide_id':1021350,'replacement_movie_drawable_id':1033745,'source_movie_sha256':'c5365d79fa4e5cd7e091680ccb3f764bf12688adf2225b2291c2eb2ac93c7518','movie':str(movie),'movie_sha256':sha(movie),'poster':str(R/'delivery/poster-first.png'),'poster_sha256':sha(R/'delivery/poster-first.png'),'last_frame':str(R/'delivery/poster-last.png'),'duration_seconds':4.,'fps':60,'frame_count':240,'resolution':[W,H],'codec':'ProRes 4444','alpha':'straight; complete title/logo; hold final frame','native_geometry':[0,0,1920,1080],'playback':{'automatic':True,'delay':0,'loop':False,'volume':0,'hold_last_frame':True},'retain_movie_drawable_id':1023313,'retain_car_sha256':sha(CAR),'native_timing':{'curtain_fade_out':[1.6,3.4],'car_starts':1.6,'finished_title_by':3.7},'detach_drawable_ids':[],'remove_build_ids':[],'remove_chunk_ids':[],'preserve_build_ids':[1033748,1033750,1033752],'preserve_chunk_ids':[1033749,1033751,1033753],'manual_slide_advance':True,'preview':str(preview),'contact':str(R/'qa/contact.jpg'),'renderer':str(Path(__file__).resolve()),'sources':{'title_mask':str(R/'source/title-mask-4k.png'),'vector_generator':str(R/'source/vector-mask.swift'),'logo':str(R/'source/current-red-logo.pdf'),'car':str(CAR)},'art_direction':'Vector 4K anti-aliased clean platinum face; transient edge light; no persistent bevel, extrusion or black shadow; classic red Tesla T.'}
+(R/'handoff.json').write_text(json.dumps(manifest,indent=2)+'\n');print(json.dumps(manifest,indent=2))

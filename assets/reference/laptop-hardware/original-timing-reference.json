@@ -1,0 +1,132 @@
+{
+  "runtime_config": false,
+  "instructions": "Reference only. Edit constants/functions in render_opening.swift to change timing.",
+  "duration": 11.5,
+  "frames": 690,
+  "width": 3840,
+  "height": 2160,
+  "fps": 60,
+  "audio": false,
+  "timeline": [
+    {
+      "start": 0,
+      "end": 3,
+      "event": "Existing photographic laptop opening and screen zoom; unchanged from v13"
+    },
+    {
+      "start": 3,
+      "end": 3.15,
+      "event": "Native screenshot to renderer handoff at identical idle tile geometry"
+    },
+    {
+      "start": 3.15,
+      "end": 3.85,
+      "event": "Row lifts to slide center and deliberately grows110\u2192166, pointer absent"
+    },
+    {
+      "start": 3.85,
+      "end": 4.0,
+      "event": "Row settles; cursor fades in outside the first tile"
+    },
+    {
+      "start": 4,
+      "end": 8.4,
+      "event": "Tip enters each tile;166\u2192188 gentle growth peaks at actual center arrival, followed by250ms dwell"
+    },
+    {
+      "start": 8.4,
+      "end": 9.2,
+      "event": "Apps resolve into centered generic AI Assistant210px, label42pt"
+    },
+    {
+      "start": 9.2,
+      "end": 11.5,
+      "event": "Final centered hold; native slide should wait for presenter to advance"
+    }
+  ],
+  "tile_centers": [
+    [
+      385,
+      535
+    ],
+    [
+      615,
+      535
+    ],
+    [
+      845,
+      535
+    ],
+    [
+      1075,
+      535
+    ],
+    [
+      1305,
+      535
+    ],
+    [
+      1535,
+      535
+    ]
+  ],
+  "hover_size": [
+    166,
+    188
+  ],
+  "hover_events": [
+    {
+      "center_x": 385,
+      "entry_time": 4.138367235487374,
+      "exit_time": 4.784515505021686,
+      "name": "ChatGPT",
+      "peak_time": 4.3
+    },
+    {
+      "center_x": 615,
+      "entry_time": 4.84917435033061,
+      "exit_time": 5.554515505021687,
+      "name": "Claude Code",
+      "peak_time": 5.07
+    },
+    {
+      "center_x": 845,
+      "entry_time": 5.61917435033061,
+      "exit_time": 6.324515505021687,
+      "name": "Gemini",
+      "peak_time": 5.84
+    },
+    {
+      "center_x": 1075,
+      "entry_time": 6.3891743503306095,
+      "exit_time": 7.094515505021686,
+      "name": "Cursor",
+      "peak_time": 6.609999999999999
+    },
+    {
+      "center_x": 1305,
+      "entry_time": 7.159174350330609,
+      "exit_time": 7.864515505021686,
+      "name": "Copilot",
+      "peak_time": 7.38
+    },
+    {
+      "center_x": 1535,
+      "entry_time": 7.9291743503306105,
+      "exit_time": 8.4,
+      "name": "Muse",
+      "peak_time": 8.15
+    }
+  ],
+  "final_icon": {
+    "center": [
+      960,
+      535
+    ],
+    "size": 210,
+    "label": "AI Assistant",
+    "label_font": 42,
+    "label_baseline": 386
+  },
+  "manual_advance": "The Keynote slide must have automatic transition disabled. The encoded movie itself ends on a hold."
+}

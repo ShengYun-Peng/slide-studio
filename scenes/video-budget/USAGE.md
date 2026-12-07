@@ -56,4 +56,4 @@ Geometry uses a 1920×1080 design canvas and scales with the output dimensions. 
 
 ## Provenance
 
-`assets/research/provenance.json` records the adaptation from the defense factor-motion sequence. Its optional historical snapshot is `assets/reference/recipes/video-budget.swift.txt`; the current renderer has no dependency on that snapshot or on the defense folder. Geometry and timing are reusable; the schematic is conceptual, not empirical evidence.
+`assets/research/provenance.json` records the adaptation from the defense factor-motion sequence. Its bundled historical snapshot is `assets/reference/recipes/video-budget.swift.txt`; the current renderer has no dependency on that snapshot or on the defense folder. Geometry and timing are reusable; the schematic is conceptual, not empirical evidence.

@@ -1,0 +1,248 @@
+import Foundation
+import AppKit
+import SceneKit
+import Metal
+import CoreGraphics
+import CoreText
+import AVFoundation
+import VideoToolbox
+
+// This is an illustrative numerical reconstruction constrained by the paper's
+// qualitative basin geometry. It is NOT recovered experimental ASR samples.
+let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent()
+let quick=CommandLine.arguments.contains("--quick")
+let preview=CommandLine.arguments.contains("--preview")
+let W=quick ? 1920:3840,H=quick ? 1080:2160,fps:Int32=60
+let cs=CGColorSpace(name:CGColorSpace.sRGB)!
+let bg=NSColor(srgbRed:43/255,green:43/255,blue:45/255,alpha:1)
+func clamp(_ x:Double)->Double{max(0,min(1,x))}
+func smooth(_ x:Double)->Double{let u=clamp(x);return u*u*(3-2*u)}
+func ease(_ x:Double)->Double{let u=clamp(x);return u*u*u*(u*(u*6-15)+10)}
+func mix(_ a:Double,_ b:Double,_ t:Double)->Double{a+(b-a)*t}
+func color(_ h:String,_ a:Double=1)->CGColor{let n=UInt32(h.replacingOccurrences(of:"#",with:""),radix:16)!;return CGColor(colorSpace:cs,components:[Double((n>>16)&255)/255,Double((n>>8)&255)/255,Double(n&255)/255,a])!}
+let white="#F6F6F4",gray="#C8CDD5",cyan="#83CFFF",purple="#D1ABF2"
+func text(_ c:CGContext,_ s:String,_ x:Double,_ y:Double,_ size:Double,_ col:String=white,_ family:String="SFProDisplay-Regular",_ alpha:Double=1){
+ let f=NSFont(name:family,size:size) ?? .systemFont(ofSize:size)
+ let l=CTLineCreateWithAttributedString(NSAttributedString(string:s,attributes:[.font:f,.foregroundColor:NSColor(cgColor:color(col,alpha))!]))
+ c.saveGState();c.translateBy(x:x,y:y);c.scaleBy(x:1,y:-1);c.textMatrix = .identity;c.textPosition = .zero;CTLineDraw(l,c);c.restoreGState()
+}
+func line(_ c:CGContext,_ points:[CGPoint],_ col:String,_ width:Double=3,_ alpha:Double=1,_ dash:[CGFloat]=[]){guard points.count>1 else{return};c.saveGState();c.setStrokeColor(color(col,alpha));c.setLineWidth(width);c.setLineCap(.round);c.setLineJoin(.round);c.setLineDash(phase:0,lengths:dash);c.beginPath();c.move(to:points[0]);for p in points.dropFirst(){c.addLine(to:p)};c.strokePath();c.restoreGState()}
+func dot(_ c:CGContext,_ p:CGPoint,_ radius:Double,_ col:String,_ a:Double=1){c.setFillColor(color(col,a));c.fillEllipse(in:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2));c.setStrokeColor(color(white,a));c.setLineWidth(1.3);c.strokeEllipse(in:CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2))}
+func draw(_ c:CGContext,_ im:CGImage,_ r:CGRect){c.saveGState();c.translateBy(x:r.minX,y:r.maxY);c.scaleBy(x:1,y:-1);c.draw(im,in:CGRect(x:0,y:0,width:r.width,height:r.height));c.restoreGState()}
+func save(_ im:CGImage,_ path:String){let p=root.appendingPathComponent(path);try! FileManager.default.createDirectory(at:p.deletingLastPathComponent(),withIntermediateDirectories:true);try! NSBitmapImageRep(cgImage:im).representation(using:.png,properties:[:])!.write(to:p)}
+
+// Domain is normalized for presentation. Height is a qualitative ASR proxy in [0,1].
+// Shape: broad low floor, steep walls, high outer plateau, modest anisotropy.
+func height(_ x:Double,_ z:Double)->Double{
+ let theta=atan2(z,x)
+ let radius=sqrt(pow(x/1.035,2)+pow(z/0.965,2))
+ let boundary=0.78+0.018*cos(3*theta)+0.012*sin(5*theta)
+ let h=1/(1+exp(-(radius-boundary)/0.028))
+ let floor=0.032+0.014*sin(8*x+0.4)*cos(7*z-0.2)+0.009*sin(13*x+4*z+1.1)
+ let plateau=0.982+0.005*sin(5.1*x+0.2)*cos(5.9*z-0.4)+0.003*cos(10*x-3.2*z+1.2)
+ return floor+(plateau-floor)*h
+}
+let basinHeight=2.80
+func point(_ x:Double,_ z:Double)->SCNVector3{SCNVector3(x,height(x,z)*basinHeight,z)}
+func normal(_ x:Double,_ z:Double)->SCNVector3{
+ let e=0.001,dx=(height(x+e,z)-height(x-e,z))/(2*e)*basinHeight,dz=(height(x,z+e)-height(x,z-e))/(2*e)*basinHeight
+ let length=sqrt(dx*dx+1+dz*dz);return SCNVector3(-dx/length,1/length,-dz/length)
+}
+let colors:[(Double,SIMD4<Float>)]=[
+ (0,SIMD4(0.58,0.36,0.80,1)),(0.22,SIMD4(0.36,0.49,0.88,1)),
+ (0.46,SIMD4(0.24,0.72,0.80,1)),(0.70,SIMD4(0.40,0.79,0.60,1)),
+ (0.90,SIMD4(0.85,0.87,0.40,1)),(1,SIMD4(0.98,0.88,0.41,1))]
+func surfaceColor(_ h:Double)->SIMD4<Float>{for i in 1..<colors.count{if h<=colors[i].0{let t=Float((h-colors[i-1].0)/(colors[i].0-colors[i-1].0));return colors[i-1].1+(colors[i].1-colors[i-1].1)*t}};return colors.last!.1}
+let scene=SCNScene();scene.background.contents=NSColor.clear
+let camera=SCNNode();camera.camera=SCNCamera();camera.camera!.usesOrthographicProjection=false;camera.camera!.fieldOfView=66;camera.camera!.zNear=0.01;camera.camera!.zFar=100
+camera.position=SCNVector3(2.12132,3.85,2.12132);camera.look(at:SCNVector3(0,1.20,0));scene.rootNode.addChildNode(camera)
+camera.camera!.wantsHDR=false;camera.camera!.wantsExposureAdaptation=false
+let ambient=SCNNode();ambient.light=SCNLight();ambient.light!.type = .ambient;ambient.light!.intensity=550;ambient.light!.color=NSColor.white;scene.rootNode.addChildNode(ambient)
+let key=SCNNode();key.light=SCNLight();key.light!.type = .directional;key.light!.intensity=1050;key.light!.color=NSColor(srgbRed:0.91,green:0.95,blue:1,alpha:1);key.position=SCNVector3(-3,7,4);key.look(at:SCNVector3(0,0,0));scene.rootNode.addChildNode(key)
+let fill=SCNNode();fill.light=SCNLight();fill.light!.type = .directional;fill.light!.intensity=260;fill.position=SCNVector3(5,3,-3);fill.look(at:SCNVector3(0,0,0));scene.rootNode.addChildNode(fill)
+let surface=SCNNode();scene.rootNode.addChildNode(surface)
+let edge=SCNNode();scene.rootNode.addChildNode(edge)
+let sweepOutline=SCNNode();scene.rootNode.addChildNode(sweepOutline)
+let renderer=SCNRenderer(device:MTLCreateSystemDefaultDevice()!,options:nil);renderer.scene=scene;renderer.pointOfView=camera;renderer.autoenablesDefaultLighting=false;renderer.isJitteringEnabled=false
+let viewport=CGRect(x:1066,y:300,width:850,height:760)
+let renderSize=CGSize(width:viewport.width*Double(W)/1920,height:viewport.height*Double(W)/1920)
+let material=SCNMaterial();material.lightingModel = .lambert;material.diffuse.contents=NSColor.white;material.isDoubleSided=true;material.specular.contents=NSColor(white:0.15,alpha:1);material.shininess=0.25
+
+// Actual fixed 3D mesh, clipped by a horizontal plane y <= level * basinHeight.
+// x/z are the two parameter-plane directions; SceneKit y is the vertical axis.
+struct Vertex {var p:SCNVector3;var n:SCNVector3;var h:Double}
+let meshCount=150
+let fullVertices:[Vertex] = (0...meshCount).flatMap {j in (0...meshCount).map {i in
+ let x = -1.18+2.36*Double(i)/Double(meshCount),z = -1.18+2.36*Double(j)/Double(meshCount)
+ return Vertex(p:point(x,z),n:normal(x,z),h:height(x,z))
+}}
+let fullIndices:[Int] = (0..<meshCount).flatMap{j in (0..<meshCount).flatMap{i -> [Int] in
+ let a=j*(meshCount+1)+i,b=a+1,c=a+meshCount+1,d=c+1;return [a,c,b,b,c,d]
+}}
+func interpolate(_ a:Vertex,_ b:Vertex,_ level:Double)->Vertex{
+ let u=(level-a.h)/(b.h-a.h)
+ let p=SCNVector3(mix(Double(a.p.x),Double(b.p.x),u),level*basinHeight,mix(Double(a.p.z),Double(b.p.z),u))
+ let nn=SIMD3<Float>(Float(mix(Double(a.n.x),Double(b.n.x),u)),Float(mix(Double(a.n.y),Double(b.n.y),u)),Float(mix(Double(a.n.z),Double(b.n.z),u)))
+ let n=simd_normalize(nn);return Vertex(p:p,n:SCNVector3(n.x,n.y,n.z),h:level)
+}
+var cutReport:[String:Any]=[:]
+func cutMesh(_ level:Double)->(SCNGeometry,[(SCNVector3,SCNVector3)]){
+ var positions=[SCNVector3](),normals=[SCNVector3](),rgba=[SIMD4<Float>](),back=[Int32](),front=[Int32](),segments=[(SCNVector3,SCNVector3)]()
+ positions.reserveCapacity(140000);normals.reserveCapacity(140000);rgba.reserveCapacity(140000)
+ var projectedArea=0.0,fullyRetained=0,clippedCount=0,rejectedCount=0
+ func add(_ verts:[Vertex]){
+  guard verts.count>=3 else{return};let base=Int32(positions.count)
+  for v in verts{positions.append(v.p);normals.append(v.n);rgba.append(surfaceColor(v.h))}
+  let center=verts.reduce(SIMD3<Float>(0,0,0)){$0+SIMD3<Float>(Float($1.p.x),Float($1.p.y),Float($1.p.z))}/Float(verts.count)
+  let isFront = hypot(center.x,center.z)>0.55 && center.x+center.z>0
+  for k in 1..<(verts.count-1){let a=verts[0].p,b=verts[k].p,c=verts[k+1].p;projectedArea += abs(Double((b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x)))/2;let ids=[base,base+Int32(k),base+Int32(k+1)];if isFront{front+=ids}else{back+=ids}}
+ }
+ for k in stride(from:0,to:fullIndices.count,by:3){
+  let tri=[fullVertices[fullIndices[k]],fullVertices[fullIndices[k+1]],fullVertices[fullIndices[k+2]]]
+  let lo=min(tri[0].h,min(tri[1].h,tri[2].h)),hi=max(tri[0].h,max(tri[1].h,tri[2].h))
+  if hi<=level{fullyRetained+=1;add(tri);continue};if lo>level{rejectedCount+=1;continue};clippedCount+=1
+  var clipped=[Vertex](),intersections=[SCNVector3]()
+  for j in 0..<3{let a=tri[j],b=tri[(j+1)%3],ain=a.h<=level,bin=b.h<=level
+   if ain{clipped.append(a)}
+   if ain != bin{let q=interpolate(a,b,level);clipped.append(q);intersections.append(q.p)}
+  }
+  add(clipped)
+  if intersections.count==2{segments.append((intersections[0],intersections[1]))}
+ }
+ let data=rgba.withUnsafeBufferPointer{Data(buffer:$0)}
+ let colors=SCNGeometrySource(data:data,semantic:.color,vectorCount:rgba.count,usesFloatComponents:true,componentsPerVector:4,bytesPerComponent:4,dataOffset:0,dataStride:16)
+ let g=SCNGeometry(sources:[SCNGeometrySource(vertices:positions),SCNGeometrySource(normals:normals),colors],elements:[SCNGeometryElement(indices:back,primitiveType:.triangles),SCNGeometryElement(indices:front,primitiveType:.triangles)])
+ let fm=material.copy() as! SCNMaterial;fm.transparency=0.48;fm.transparencyMode = .singleLayer;fm.writesToDepthBuffer=false
+ g.materials=[material,fm]
+ let maxHeight=positions.map{Double($0.y)/basinHeight}.max() ?? -1
+ cutReport=["threshold":level,"max_emitted_height":maxHeight,"max_height_error":max(0,maxHeight-level),"projected_area":projectedArea,"fully_retained_source_triangles":fullyRetained,"clipped_source_triangles":clippedCount,"rejected_source_triangles":rejectedCount,"emitted_vertices":positions.count,"intersection_segments":segments.count]
+ return(g,segments)
+}
+func lineMesh(_ segments:[(SCNVector3,SCNVector3)],_ radius:Float,_ col:NSColor)->SCNGeometry{
+ var pos=[SCNVector3](),norms=[SCNVector3](),idx=[Int32]()
+ for (a,b) in segments{
+  let aa=SIMD3<Float>(Float(a.x),Float(a.y),Float(a.z)),bb=SIMD3<Float>(Float(b.x),Float(b.y),Float(b.z)),delta=bb-aa
+  if simd_length(delta)<0.000001{continue};let direction=simd_normalize(delta),ref=abs(direction.y)<0.9 ? SIMD3<Float>(0,1,0):SIMD3<Float>(1,0,0),n=simd_normalize(simd_cross(direction,ref)),bn=simd_cross(direction,n),base=Int32(pos.count)
+  for endpoint in [aa,bb]{for j in 0..<6{let angle=Float(j)*Float.pi/3,v=n*cos(angle)+bn*sin(angle),p=endpoint+v*radius;pos.append(SCNVector3(p.x,p.y,p.z));norms.append(SCNVector3(v.x,v.y,v.z))}}
+  for j in 0..<6{let a=base+Int32(j),b=base+Int32((j+1)%6),c=a+6,d=b+6;idx += [a,b,c,b,d,c]}
+ }
+ let g=SCNGeometry(sources:[SCNGeometrySource(vertices:pos),SCNGeometrySource(normals:norms)],elements:[SCNGeometryElement(indices:idx,primitiveType:.triangles)])
+ let m=SCNMaterial();m.lightingModel = .constant;m.diffuse.contents=col;m.isDoubleSided=true;m.writesToDepthBuffer=false;g.materials=[m];return g
+}
+func buildLevel(_ t:Double)->Double{
+ if t<15{return -0.01}
+ if t<16.3{return mix(-0.01,0.08,smooth((t-15)/1.3))}
+ if t<21.2{return mix(0.08,0.94,smooth((t-16.3)/4.9))}
+ return mix(0.94,1.025,smooth((t-21.2)/0.9))
+}
+
+func project(_ p:SCNVector3)->CGPoint{
+ let a=renderer.projectPoint(p);return CGPoint(x:viewport.minX+Double(a.x)*1920/Double(W),y:viewport.minY+viewport.height-Double(a.y)*1920/Double(W))
+}
+func directionLabel(_ c:CGContext,_ index:String,_ x:Double,_ baseline:Double){
+ let font=NSFont(name:"TimesNewRomanPS-ItalicMT",size:46)!
+ let run=CTLineCreateWithAttributedString(NSAttributedString(string:"d",attributes:[.font:font]))
+ let box=CTLineGetBoundsWithOptions(run,.useGlyphPathBounds)
+ let advance=CTLineGetTypographicBounds(run,nil,nil,nil)
+ text(c,"d",x,baseline,46,white,"TimesNewRomanPS-ItalicMT")
+ text(c,index,x+advance-1,baseline+10,29,white,"TimesNewRomanPSMT")
+ let center=x+box.midX,lower=baseline-box.maxY-4.5
+ line(c,[CGPoint(x:center-10,y:lower),CGPoint(x:center,y:lower-6),CGPoint(x:center+10,y:lower)],white,2.8)
+}
+func axisLabels(_ c:CGContext){
+ let d1=project(SCNVector3(1.5,0,0)),d2=project(SCNVector3(0,0,1.5)),f=project(SCNVector3(0,3.55,0))
+ directionLabel(c,"1",d1.x-6,d1.y+48)
+ directionLabel(c,"2",d2.x-45,d2.y+48)
+ text(c,"f(α, β)",f.x+44,f.y+17,44,white,"TimesNewRomanPS-ItalicMT")
+}
+func axes(_ c:CGContext){
+ func arrow(_ a:SCNVector3,_ b:SCNVector3){let p=project(a),q=project(b);line(c,[p,q],gray,2.8);let t=atan2(q.y-p.y,q.x-p.x),k=10.0;line(c,[CGPoint(x:q.x-k*cos(t-0.45),y:q.y-k*sin(t-0.45)),q,CGPoint(x:q.x-k*cos(t+0.45),y:q.y-k*sin(t+0.45))],gray,2.8)}
+ arrow(SCNVector3(-1.35,0,0),SCNVector3(1.45,0,0));arrow(SCNVector3(0,0,-1.35),SCNVector3(0,0,1.45));arrow(SCNVector3(0,-0.03,0),SCNVector3(0,3.55,0))
+
+}
+let retime:[(Double,Double)]=[(0,0),(2.5,3.5),(3.35,4.8),(3.5,5),(4.8,8),(5.2,11.5),(7.6,14.7),(8.2,15),(13.5,20.5),(18.0,22.1),(25,25)]
+func sourceTime(_ t:Double)->Double{
+ if t<=0{return 0};for i in 1..<retime.count{if t<=retime[i].0{let a=retime[i-1],b=retime[i];return mix(a.1,b.1,(t-a.0)/(b.0-a.0))}};return 25
+}
+var lastLevel = -99.0
+func frame(_ presentationTime:Double)->CGImage{
+ let t=sourceTime(presentationTime)
+ let level=buildLevel(t)
+ if abs(level-lastLevel)>0.000001 {
+  if level>0 {let result=cutMesh(level);surface.geometry=result.0
+   let edgeAlpha=0.7*(1-smooth((t-21.8)/0.3))
+   edge.geometry=lineMesh(result.1,0.003,NSColor(srgbRed:0.76,green:0.91,blue:1,alpha:edgeAlpha))
+  }else{surface.geometry=nil;edge.geometry=nil}
+  lastLevel=level
+ }
+ // A visible horizontal XY plane sweeps upwards along the vertical axis.
+ if t>=15 && t<22.1 {
+  let y=level*basinHeight,a=1.21,p=[SCNVector3(-a,y,-a),SCNVector3(a,y,-a),SCNVector3(a,y,a),SCNVector3(-a,y,a)]
+  let segments=(0..<4).map{(p[$0],p[($0+1)%4])}
+  sweepOutline.geometry=lineMesh(segments,0.0025,NSColor(srgbRed:0.60,green:0.79,blue:0.93,alpha:0.27*(1-smooth((t-21.8)/0.3))))
+ }else{sweepOutline.geometry=nil}
+ camera.position=SCNVector3(2.12132,3.85,2.12132);camera.look(at:SCNVector3(0,1.20,0))
+ let snap=renderer.snapshot(atTime:t,with:renderSize,antialiasingMode:.multisampling4X)
+ let im=snap.cgImage(forProposedRect:nil,context:nil,hints:nil)!
+ let c=CGContext(data:nil,width:W,height:H,bitsPerComponent:8,bytesPerRow:0,space:cs,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+ c.translateBy(x:0,y:Double(H));c.scaleBy(x:Double(W)/1920,y:-Double(H)/1080);c.setFillColor(bg.cgColor);c.fill(CGRect(x:0,y:0,width:1920,height:1080))
+ // Axis back portions are occluded by the solid 3D surface, not drawn across it.
+ axes(c);draw(c,im,viewport)
+ if t>=15 {
+  line(c,[project(SCNVector3(-1.35,0,0)),project(SCNVector3(1.45,0,0))],gray,2.1,0.50)
+  line(c,[project(SCNVector3(0,0,-1.35)),project(SCNVector3(0,0,1.45))],gray,2.1,0.50)
+ }
+
+ axisLabels(c)
+ if t<16.4 {let o=project(SCNVector3(0,0,0));text(c,"θ",o.x-14,o.y+60,48,white,"TimesNewRomanPS-BoldItalicMT",1-smooth((t-15)/1.4))}
+ let origin=project(SCNVector3(0,0,0)),u=ease((t-3.5)/1.3),measure=ease((t-5)/3)
+ if t>=3.5 && t<11.5{
+  let x=0.68*u,ground=project(SCNVector3(0,0,-x)),target=project(point(0,-x)),cur=CGPoint(x:ground.x+(target.x-ground.x)*measure,y:ground.y+(target.y-ground.y)*measure)
+  line(c,[project(SCNVector3(0,0,0)),ground],cyan,4)
+  if t>5{line(c,[ground,cur],white,2.5,1,[5,5])};dot(c,cur,6,cyan)
+ }
+ let curveProgress=smooth((t-11.5)/3.2),curveOpacity=1-smooth((t-16.0)/2.6)
+ if curveProgress>0 && curveOpacity>0{
+  let points=(0...160).map{project(point(0,-Double($0)/160*1.12*curveProgress))};line(c,points,cyan,4,curveOpacity)
+  for i in 0...8{let x=Double(i)/8*1.12;if x<=1.12*curveProgress{dot(c,project(point(0,-x)),4.5,cyan,curveOpacity)}}
+ }
+ if t<17.6{dot(c,origin,5.5,purple,1-smooth((t-16.4)/1.2))}
+ // Deliberately no numerical tick values: this is a qualitative mesh example.
+ return c.makeImage()!
+}
+if CommandLine.arguments.contains("--validate") {
+ var samples=[[String:Any]](),previousArea=0.0
+ for i in 0...60 {let level = -0.01+1.035*Double(i)/60;_ = cutMesh(level);let area=cutReport["projected_area"] as! Double
+  precondition(area+1e-7>=previousArea);precondition((cutReport["max_height_error"] as! Double)<1e-6);previousArea=area;samples.append(cutReport)
+ }
+ precondition(abs(previousArea-2.36*2.36)<1e-7)
+ precondition((cutReport["fully_retained_source_triangles"] as! Int)==meshCount*meshCount*2)
+ precondition((cutReport["clipped_source_triangles"] as! Int)==0)
+ let thresholds=(0..<1500).map{buildLevel(sourceTime(Double($0)/60))};precondition(zip(thresholds,thresholds.dropFirst()).allSatisfy{$0<=$1})
+ let validation:[String:Any] = ["status":"PASS","growth_mode":"horizontal height threshold","height_scale":basinHeight,"monotonic_frame_thresholds":true,"monotonic_revealed_xy_area":true,"all_emitted_vertices_at_or_below_cut":true,"full_final_mesh":true,"full_source_triangle_count":meshCount*meshCount*2,"full_domain_xy_area":2.36*2.36,"camera_fixed":true,"samples":samples]
+ try! JSONSerialization.data(withJSONObject:validation,options:[.prettyPrinted,.sortedKeys]).write(to:root.appendingPathComponent("qa-delivery/mesh-validation.json"));print("Mesh sweep validation PASS");exit(0)
+}
+if preview{
+ for t in [0.0,2.5,3.4,4.8,5.2,6.4,7.6,8.8,11.7,15.3,24.99]{save(frame(t),String(format:"preview/frame-%05.2f.png",t))}
+ func radiusAtFloor(_ sign:Double)->Double{var lo=0.0,hi=1.18;for _ in 0..<60{let r=(lo+hi)/2,x=sign*r/sqrt(2.0),z = -x;if height(x,z)<0.10{lo=r}else{hi=r}};return (lo+hi)/2}
+ let r1=radiusAtFloor(1),r2=radiusAtFloor(-1),a=point(r1/sqrt(2.0),-r1/sqrt(2.0)),b=point(-r2/sqrt(2.0),r2/sqrt(2.0)),pa=project(a),pb=project(b),o=project(point(0,0)),top=project(SCNVector3(0,0.982*basinHeight,0))
+ let metrics:[String:Any] = ["height_scale":basinHeight,"floor_definition":"height proxy <= 0.10 along transverse diameter","numeric_floor_diameter":r1+r2,"numeric_depth":(0.982-height(0,0))*basinHeight,"numeric_depth_floor_ratio":(0.982-height(0,0))*basinHeight/(r1+r2),"screen_floor_width":abs(pa.x-pb.x),"screen_center_depth":abs(o.y-top.y),"screen_center_depth_floor_ratio":abs(o.y-top.y)/abs(pa.x-pb.x),"screen_floor_center":[o.x,o.y],"screen_plateau_center":[top.x,top.y],"screen_floor_ends":[[pa.x,pa.y],[pb.x,pb.y]],"camera_position":[2.12132,3.85,2.12132],"camera_target":[0,1.2,0],"field_of_view_degrees":66,"fixed_camera":true,"growth_mode":"horizontal height threshold"]
+ try! JSONSerialization.data(withJSONObject:metrics,options:[.prettyPrinted,.sortedKeys]).write(to:root.appendingPathComponent("preview/proportion-metrics.json"))
+ print("Preview frames complete");exit(0)
+}
+let path=root.appendingPathComponent(quick ? "preview/slide35-1080p60.mov":"delivery/slide35-4k60-hevc.mov")
+try? FileManager.default.removeItem(at:path)
+let writer=try AVAssetWriter(outputURL:path,fileType:.mov)
+let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.hevc,AVVideoWidthKey:W,AVVideoHeightKey:H,AVVideoColorPropertiesKey:[AVVideoColorPrimariesKey:AVVideoColorPrimaries_ITU_R_709_2,AVVideoTransferFunctionKey:AVVideoTransferFunction_IEC_sRGB,AVVideoYCbCrMatrixKey:AVVideoYCbCrMatrix_ITU_R_709_2],AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:quick ? 10_000_000:32_000_000,AVVideoExpectedSourceFrameRateKey:60,AVVideoMaxKeyFrameIntervalKey:60,AVVideoAllowFrameReorderingKey:false,AVVideoProfileLevelKey:kVTProfileLevel_HEVC_Main_AutoLevel]])
+let adaptor=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32ARGB,kCVPixelBufferWidthKey as String:W,kCVPixelBufferHeightKey as String:H,kCVPixelBufferCGImageCompatibilityKey as String:true,kCVPixelBufferCGBitmapContextCompatibilityKey as String:true])
+writer.add(input);precondition(writer.startWriting());writer.startSession(atSourceTime:.zero)
+for i in 0..<1500{autoreleasepool{
+ while !input.isReadyForMoreMediaData{Thread.sleep(forTimeInterval:0.001)}
+ let image=frame(Double(i)/60);if i==0{save(image,"delivery/poster-first.png")};if i==1499{save(image,"delivery/poster-last.png")}
+ var px:CVPixelBuffer?;CVPixelBufferPoolCreatePixelBuffer(nil,adaptor.pixelBufferPool!,&px);let p=px!;CVPixelBufferLockBaseAddress(p,[])
+ let c=CGContext(data:CVPixelBufferGetBaseAddress(p),width:W,height:H,bitsPerComponent:8,bytesPerRow:CVPixelBufferGetBytesPerRow(p),space:cs,bitmapInfo:CGImageAlphaInfo.noneSkipFirst.rawValue)!
+ c.draw(image,in:CGRect(x:0,y:0,width:W,height:H));CVPixelBufferUnlockBaseAddress(p,[])
+ precondition(adaptor.append(p,withPresentationTime:CMTime(value:Int64(i),timescale:fps)))
+ if i%120==0{print("Frame \(i)/1500");fflush(stdout)}
+}}
+input.markAsFinished();writer.endSession(atSourceTime:CMTime(value:1500,timescale:60));let sem=DispatchSemaphore(value:0);writer.finishWriting{sem.signal()};sem.wait();precondition(writer.status == .completed,"\(String(describing:writer.error))");print(path.path)

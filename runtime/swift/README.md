@@ -7,7 +7,7 @@ inspection and controlled retiming possible.
 
 ## Use the catalog route
 
-The catalog contains **15 patterns**, with a separate Tesla AI variant of the
+The catalog contains **16 patterns**, with a separate Tesla AI variant of the
 cinematic title. `scenes/catalog.json` maps every scene ID to its renderer. Use
 the CLI rather than compiling `main.swift` for every pattern:
 
@@ -29,6 +29,7 @@ Current routes are:
 | `runtime/renderers/video-budget.swift` | `video-budget` |
 | `runtime/renderers/presentation-patterns.swift` | `context-zoom`, `before-after`, `metric-focus`, `research-timeline`, `evidence-to-insight` |
 | `runtime/renderers/cinematic-title.swift` | `cinematic-title-reveal` and its Tesla AI variant |
+| `runtime/renderers/interface-tour.swift` | `interface-tour` |
 
 The code in `main.swift` still contains earlier simple implementations for some
 patterns. They are useful source examples, but the catalog-selected specialized
@@ -51,19 +52,26 @@ code does not need the old defense folder or its temporary directories. Asset
 availability and redistribution status are separate questions: see
 [`LICENSE_STATUS.md`](../../LICENSE_STATUS.md) and each provenance manifest.
 
+The tracked [original reference pack](../../assets/reference/README.md) preserves
+historical recipes and figure layers for study. Use its recipe-to-scene mapping
+to find the supported implementation. The archived scripts can contain fixed
+defense geometry or symbolic archive paths; they are not an alternate build path.
+
 Asset paths in an isolated source config are relative to that config. Bundled
 scenes may refer to `../../assets/` within the repository. A project override
 resolves against the current presentation folder. The CLI creates a resolved
 build config and hashes each asset; do not hardcode personal source paths into
-the portable JSON.
+the portable JSON. Start from a canonical `scenes/<pattern>/scene.json`, not
+`demo/resolved-scene.json`. The latter is a record of an earlier render; the CLI
+regenerates resolved paths for the current checkout.
 
 ## Render contract
 
 - `--config ABS_JSON --output ABS_DIRECTORY --preview`: writes `poster.png`,
   `end.png`, `contact-sheet.png`, and `render-manifest.json`.
 - `--video`: writes the same files plus a silent `movie.mp4`.
-- Shipped scene configs now use **1920 × 1080 at 60 fps**. Smaller previews or
-  larger 4K deliveries can be configured; the logical canvas is normally
+- Most shipped scene configs use **1920 × 1080 at 60 fps**; `interface-tour`
+  uses **3840 × 2160 at 60 fps**. Output size is configurable; the logical canvas is normally
   1920 × 1080 and output remains 16:9. Do not infer quality from resolution alone.
 - The full configuration contains seconds for event times, poster time, and
   preview timestamps. When invoking the standalone Swift binary, changing only

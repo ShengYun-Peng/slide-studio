@@ -1,0 +1,331 @@
+import Foundation
+import AppKit
+import CoreText
+import CoreImage
+import CoreGraphics
+import AVFoundation
+import VideoToolbox
+let bundleRoot=ProcessInfo.processInfo.environment["DEFENSE_OPENING_V14_ROOT"]
+let base=URL(fileURLWithPath:bundleRoot ?? URL(fileURLWithPath:#filePath).deletingLastPathComponent().path)
+let root=base.appendingPathComponent("inputs")
+let hardware=base.appendingPathComponent("hardware")
+let mode="intro"
+let previewOnly=CommandLine.arguments.contains("--preview-only")
+let dockMovie=CommandLine.arguments.contains("--dock-preview-movie")
+let outputRoot=base
+let W=3840,H=2160,fps:Int32=60,duration=11.5
+let frames=Int((duration*60).rounded()),srgb=CGColorSpace(name:CGColorSpace.sRGB)!
+let ci=CIContext(options:[.workingColorSpace:srgb,.outputColorSpace:srgb])
+func loadImage(_ u:URL)->CGImage {let src=CGImageSourceCreateWithURL(u as CFURL,nil)!;return CGImageSourceCreateImageAtIndex(src,0,nil)!}
+let desktop=loadImage(root.appendingPathComponent("desktop-opening.png")),desktopCI=CIImage(cgImage:desktop)
+let clip=AVURLAsset(url:hardware.appendingPathComponent("apple-pv-open-large-2x.mp4"))
+let generator=AVAssetImageGenerator(asset:clip);generator.appliesPreferredTrackTransform=true;generator.requestedTimeToleranceBefore = .zero;generator.requestedTimeToleranceAfter = .zero
+let clipDuration=CMTimeGetSeconds(clip.duration)
+let photo=try generator.copyCGImage(at:CMTime(seconds:clipDuration-1/30,preferredTimescale:600),actualTime:nil)
+let photoCI=CIImage(cgImage:photo)
+func clamp(_ t:Double)->Double{max(0,min(1,t))}
+func smooth(_ t:Double)->Double{let x=clamp(t);return x*x*(3-2*x)}
+func ease(_ t:Double)->Double{let x=clamp(t);return x*x*x*(x*(x*6-15)+10)}
+func mix(_ a:Double,_ b:Double,_ t:Double)->Double{a+(b-a)*t}
+func point(_ a:CGPoint,_ b:CGPoint,_ t:Double)->CGPoint{CGPoint(x:mix(a.x,b.x,t),y:mix(a.y,b.y,t))}
+func save(_ im:CGImage,_ file:String){let b=NSBitmapImageRep(cgImage:im);try! b.representation(using:.png,properties:[:])!.write(to:outputRoot.appendingPathComponent(file))}
+let fallbackQuad=[[1151.0,580.0],[2906,580],[2750,1031],[1307,1031]]
+var tracking:[[String:Any]]=[]
+if let data=try? Data(contentsOf:hardware.appendingPathComponent("screen-tracking.json")),let json=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let f=json["frames"] as? [[String:Any]] {tracking=f}
+func quadAt(_ t:Double)->[CGPoint]{
+ if tracking.isEmpty{return fallbackQuad.map{CGPoint(x:$0[0],y:$0[1])}}
+ let f=tracking.min{abs(($0["time"] as! Double)-t)<abs(($1["time"] as! Double)-t)}!
+ return (f["quad"] as! [[Double]]).map{CGPoint(x:$0[0],y:$0[1])}
+}
+let sourceQuad=[CGPoint(x:1151,y:580),CGPoint(x:2906,y:580),CGPoint(x:2750,y:1031),CGPoint(x:1307,y:1031)]
+let plateScale=0.78,plateOffset=CGPoint(x:960-2028*0.78,y:590-940*0.78)
+let initialQuad=sourceQuad.map{CGPoint(x:$0.x*plateScale+plateOffset.x,y:$0.y*plateScale+plateOffset.y)}
+let fullQuad=[CGPoint(x:0,y:0),CGPoint(x:1920,y:0),CGPoint(x:1920,y:1080),CGPoint(x:0,y:1080)]
+func homography(_ from:[CGPoint],_ to:[CGPoint])->[Double] {
+ var a=Array(repeating:Array(repeating:0.0,count:9),count:8)
+ for i in 0..<4 {let x=from[i].x,y=from[i].y,u=to[i].x,v=to[i].y;a[2*i]=[x,y,1,0,0,0,-u*x,-u*y,u];a[2*i+1]=[0,0,0,x,y,1,-v*x,-v*y,v]}
+ for k in 0..<8 {var p=k;for i in k..<8{if abs(a[i][k])>abs(a[p][k]){p=i}};if p != k {a.swapAt(p,k)};let d=a[k][k];for j in k..<9{a[k][j]/=d};for i in 0..<8 where i != k {let f=a[i][k];for j in k..<9{a[i][j]-=f*a[k][j]}}}
+ return (0..<8).map{a[$0][8]}+[1]
+}
+func project(_ a:CGPoint,_ m:[Double])->CGPoint{let d=m[6]*a.x+m[7]*a.y+1;return CGPoint(x:(m[0]*a.x+m[1]*a.y+m[2])/d,y:(m[3]*a.x+m[4]*a.y+m[5])/d)}
+func draw(_ c:CGContext,_ im:CGImage,_ r:CGRect,alpha:Double=1){c.saveGState();c.setAlpha(alpha);c.translateBy(x:r.minX,y:r.maxY);c.scaleBy(x:1,y:-1);c.interpolationQuality = .high;c.draw(im,in:CGRect(x:0,y:0,width:r.width,height:r.height));c.restoreGState()}
+func warp(_ c:CGContext,_ im:CIImage,_ pts:[CGPoint],_ alpha:Double=1){
+ if alpha<=0{return};let f=CIFilter(name:"CIPerspectiveTransform")!;f.setValue(im,forKey:kCIInputImageKey)
+ for (k,p) in zip(["inputTopLeft","inputTopRight","inputBottomRight","inputBottomLeft"],pts){f.setValue(CIVector(x:p.x*2,y:Double(H)-p.y*2),forKey:k)}
+ guard let output=f.outputImage,let image=ci.createCGImage(output,from:CGRect(x:0,y:0,width:W,height:H))else{return};draw(c,image,CGRect(x:0,y:0,width:1920,height:1080),alpha:alpha)
+}
+func polygon(_ c:CGContext,_ q:[CGPoint],_ gray:Double=0,_ alpha:Double=1){c.setFillColor(CGColor(colorSpace:srgb,components:[gray,gray,gray,alpha])!);c.beginPath();c.move(to:q[0]);for p in q.dropFirst(){c.addLine(to:p)};c.closePath();c.fillPath()}
+// Screen and bezel are registered once in the same photographic plane.
+// The mask is intentionally broader than the true display quad; only black
+// fills the few safety-margin pixels, never the original Apple wallpaper.
+let canonicalPhoto:CGImage = {
+ let ctx=CGContext(data:nil,width:photo.width,height:photo.height,bitsPerComponent:8,bytesPerRow:0,space:srgb,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+ ctx.translateBy(x:0,y:Double(photo.height));ctx.scaleBy(x:1,y:-1)
+ draw(ctx,photo,CGRect(x:0,y:0,width:photo.width,height:photo.height))
+ polygon(ctx,quadAt(77.0/30),0)
+ return ctx.makeImage()!
+}()
+let canonicalLid=CIImage(cgImage:canonicalPhoto.cropping(to:CGRect(x:0,y:0,width:3456,height:1065))!)
+let canonicalTopRim=CIImage(cgImage:canonicalPhoto.cropping(to:CGRect(x:0,y:0,width:3456,height:580))!)
+let canonicalLowerLid=CIImage(cgImage:canonicalPhoto.cropping(to:CGRect(x:0,y:580,width:3456,height:485))!)
+func monotone(_ x:[Double],_ y:[Double],_ value:Double)->Double {
+ let t=max(x.first!,min(x.last!,value)),n=x.count
+ var d=[Double](),m=Array(repeating:0.0,count:n)
+ for i in 0..<(n-1){d.append((y[i+1]-y[i])/(x[i+1]-x[i]))}
+ m[0]=d[0];m[n-1]=d[n-2]
+ for i in 1..<(n-1){if d[i-1]*d[i]<=0{m[i]=0}else{let h0=x[i]-x[i-1],h1=x[i+1]-x[i],w1=2*h1+h0,w2=h1+2*h0;m[i]=(w1+w2)/(w1/d[i-1]+w2/d[i])}}
+ var i=0;while i<n-2 && t>x[i+1]{i+=1}
+ let h=x[i+1]-x[i],u=(t-x[i])/h,u2=u*u,u3=u2*u
+ return (2*u3-3*u2+1)*y[i]+(u3-2*u2+u)*h*m[i]+(-2*u3+3*u2)*y[i+1]+(u3-u2)*h*m[i+1]
+}
+func fittedScreenQuad(_ t:Double)->[CGPoint]{
+ let y=monotone([0.98,1.0,1.1,1.2,1.3,1.4,1.5,1.6,1.7,1.8,1.9,77.0/30],[969.623,949.769,843.226,744.674,675.198,630.532,604.94,592.529,585.166,581.363,580,580],t)
+ let dy=y-580,cx=2028.5,topWidth=1755+0.23*dy,bottomWidth=1443-0.072*dy,bottomY=1031+0.06*dy
+ return [CGPoint(x:cx-topWidth/2,y:y),CGPoint(x:cx+topWidth/2,y:y),CGPoint(x:cx+bottomWidth/2,y:bottomY),CGPoint(x:cx-bottomWidth/2,y:bottomY)]
+}
+func cameraPlate(_ c:CGContext,_ progress:Double,_ screenAlpha:Double=1){
+ let dest=zip(initialQuad,fullQuad).map{point($0.0,$0.1,progress)}
+ let matrix=homography(sourceQuad,dest)
+ let photoCorners=[CGPoint(x:0,y:0),CGPoint(x:photo.width,y:0),CGPoint(x:photo.width,y:photo.height),CGPoint(x:0,y:photo.height)].map{project($0,matrix)}
+ warp(c,CIImage(cgImage:canonicalPhoto),photoCorners)
+ // An opaque dark screen first covers the original product wallpaper entirely.
+ polygon(c,dest,0)
+ warp(c,desktopCI,dest,screenAlpha)
+}
+var maskedFrameCache:[Int:CGImage]=[:]
+func maskedHardwareFrame(_ index:Int)->CGImage {
+ let i=max(0,min(77,index))
+ if let cached=maskedFrameCache[i]{return cached}
+ let frameURL=hardware.appendingPathComponent(String(format:"pv-frames/frame-%03d.png",i))
+ let im=FileManager.default.fileExists(atPath:frameURL.path) ? loadImage(frameURL):try! generator.copyCGImage(at:CMTime(value:Int64(i),timescale:30),actualTime:nil)
+ let c=CGContext(data:nil,width:im.width,height:im.height,bitsPerComponent:8,bytesPerRow:0,space:srgb,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+ c.translateBy(x:0,y:Double(im.height));c.scaleBy(x:1,y:-1)
+ draw(c,im,CGRect(x:0,y:0,width:im.width,height:im.height))
+ if i>=27{polygon(c,quadAt(Double(i)/30),0)}
+ let masked=c.makeImage()!
+ if maskedFrameCache.count>5 {for key in maskedFrameCache.keys where abs(key-i)>2{maskedFrameCache.removeValue(forKey:key)}}
+ maskedFrameCache[i]=masked
+ return masked
+}
+func drawActualClosure(_ c:CGContext,_ time:Double){
+ let f=clamp(time/(77.0/30))*77,lo=Int(floor(f)),fraction=f-Double(lo)
+ let rect=CGRect(x:plateOffset.x,y:plateOffset.y,width:Double(photo.width)*plateScale,height:Double(photo.height)*plateScale)
+ draw(c,maskedHardwareFrame(lo),rect)
+ if fraction>0.0001 {draw(c,maskedHardwareFrame(lo+1),rect,alpha:fraction)}
+}
+// Compress the almost-static tails of Apple's clip, preserving time for the
+// visible hinge movement. Monotone cubic interpolation avoids speed changes.
+func closureSourceTime(_ seconds:Double)->Double {
+ let x=[0.0,0.07,0.20,0.40,0.60,0.80,1.0,1.20,1.35]
+ let y=[77.0/30,1.8,1.5,1.28,1.10,0.92,0.72,0.47,0.0]
+ let t=max(x.first!,min(x.last!,seconds)),n=x.count
+ var d=[Double](),m=Array(repeating:0.0,count:n)
+ for i in 0..<(n-1){d.append((y[i+1]-y[i])/(x[i+1]-x[i]))}
+ m[0]=d[0];m[n-1]=d[n-2]
+ for i in 1..<(n-1){let h0=x[i]-x[i-1],h1=x[i+1]-x[i],w1=2*h1+h0,w2=h1+2*h0;m[i]=(w1+w2)/(w1/d[i-1]+w2/d[i])}
+ var i=0;while i<n-2 && t>x[i+1]{i+=1}
+ let h=x[i+1]-x[i],u=(t-x[i])/h,u2=u*u,u3=u2*u
+ return (2*u3-3*u2+1)*y[i]+(u3-2*u2+u)*h*m[i]+(-2*u3+3*u2)*y[i+1]+(u3-u2)*h*m[i+1]
+}
+// Cinematic overlays use the exact native Keynote background plates.
+let cleanDesktop=loadImage(root.appendingPathComponent("desktop-clean.png"))
+let genericEnd=loadImage(root.appendingPathComponent("assistant-end.png"))
+let names=["ChatGPT","Claude Code","Gemini","Cursor","Copilot","Muse"]
+let keys=["chatgpt","claude","gemini","cursor","copilot","muse"]
+let iconsDir=base.appendingPathComponent("assets")
+let icons=keys.map{loadImage(iconsDir.appendingPathComponent("\($0)-app.png"))}
+let ink="#F7F7F5",muted="#B5B8C2"
+func color(_ hex:String,_ alpha:Double=1)->CGColor{let n=UInt32(hex.replacingOccurrences(of:"#",with:""),radix:16)!;return CGColor(colorSpace:srgb,components:[Double((n>>16)&255)/255,Double((n>>8)&255)/255,Double(n&255)/255,alpha])!}
+func font(_ size:Double,_ bold:Bool=false)->NSFont {NSFont(name:bold ? "SFProDisplay-Bold":"SFProDisplay-Regular",size:size) ?? NSFont.systemFont(ofSize:size,weight:bold ? .bold:.regular)}
+func line(_ str:String,_ size:Double,_ hex:String=ink,_ bold:Bool=false)->CTLine {CTLineCreateWithAttributedString(NSAttributedString(string:str,attributes:[.font:font(size,bold),.foregroundColor:NSColor(cgColor:color(hex))!]))}
+func width(_ str:String,_ size:Double,_ bold:Bool=false)->Double{CTLineGetTypographicBounds(line(str,size,ink,bold),nil,nil,nil)}
+func text(_ c:CGContext,_ str:String,_ x:Double,_ baseline:Double,_ size:Double,_ hex:String=ink,_ bold:Bool=false,_ centered:Bool=false,_ alpha:Double=1){if str.isEmpty{return};c.saveGState();c.setAlpha(alpha);let l=line(str,size,hex,bold);let w=CTLineGetTypographicBounds(l,nil,nil,nil);c.translateBy(x:x-(centered ? w/2:0),y:baseline);c.scaleBy(x:1,y:-1);c.textMatrix = .identity;c.textPosition = .zero;CTLineDraw(l,c);c.restoreGState()}
+func rounded(_ c:CGContext,_ r:CGRect,_ radius:Double,_ hex:String,_ alpha:Double=1,_ stroke:String?=nil,_ strokeAlpha:Double=1,_ sw:Double=1){let p=CGPath(roundedRect:r,cornerWidth:radius,cornerHeight:radius,transform:nil);c.addPath(p);c.setFillColor(color(hex,alpha));c.fillPath();if let s=stroke{c.addPath(p);c.setStrokeColor(color(s,strokeAlpha));c.setLineWidth(sw);c.strokePath()}}
+func gradient(_ c:CGContext,_ r:CGRect,_ radius:Double,_ top:String,_ bottom:String,_ a1:Double=1,_ a2:Double=1,_ stroke:String?=nil,_ sa:Double=1){c.saveGState();let p=CGPath(roundedRect:r,cornerWidth:radius,cornerHeight:radius,transform:nil);c.addPath(p);c.clip();let g=CGGradient(colorsSpace:srgb,colors:[color(top,a1),color(bottom,a2)] as CFArray,locations:[0,1])!;c.drawLinearGradient(g,start:CGPoint(x:r.midX,y:r.minY),end:CGPoint(x:r.midX,y:r.maxY),options:[]);c.restoreGState();if let s=stroke{c.addPath(p);c.setStrokeColor(color(s,sa));c.setLineWidth(0.8);c.strokePath()}}
+func shadow(_ c:CGContext,_ r:CGRect,_ radius:Double){c.saveGState();c.setShadow(offset:CGSize(width:0,height:15),blur:32,color:color("#000000",0.32));rounded(c,r,radius,"#18202C");c.restoreGState()}
+func cursor(_ c:CGContext,_ x:Double,_ y:Double,_ press:Double=0,_ alpha:Double=1){c.saveGState();c.setAlpha(alpha);c.translateBy(x:x,y:y);let s=1-0.06*press;c.scaleBy(x:s,y:s);c.setShadow(offset:CGSize(width:0,height:2),blur:4,color:color("#000000",0.5));let pts=[CGPoint(x:0,y:0),CGPoint(x:3.4,y:45),CGPoint(x:14.5,y:34),CGPoint(x:24.5,y:53.5),CGPoint(x:34,y:48.4),CGPoint(x:23.8,y:29.8),CGPoint(x:40.8,y:27.2)];c.beginPath();c.move(to:pts[0]);for p in pts.dropFirst(){c.addLine(to:p)};c.closePath();c.setFillColor(color("#FFFFFF"));c.setStrokeColor(color("#10151D"));c.setLineWidth(2.2);c.setLineJoin(.round);c.drawPath(using:.fillStroke);c.restoreGState()}
+func star(_ c:CGContext,_ x:Double,_ y:Double,_ s:Double,_ hex:String=ink,_ alpha:Double=1){let q=[CGPoint(x:x+s/2,y:y),CGPoint(x:x+s*0.61,y:y+s*0.34),CGPoint(x:x+s,y:y+s/2),CGPoint(x:x+s*0.61,y:y+s*0.62),CGPoint(x:x+s/2,y:y+s),CGPoint(x:x+s*0.36,y:y+s*0.62),CGPoint(x:x,y:y+s/2),CGPoint(x:x+s*0.36,y:y+s*0.35)];c.saveGState();c.setAlpha(alpha);c.beginPath();c.move(to:q[0]);for p in q.dropFirst(){c.addLine(to:p)};c.closePath();c.setFillColor(color(hex));c.fillPath();c.restoreGState()}
+func assistant(_ c:CGContext,_ x:Double,_ y:Double,_ s:Double,_ alpha:Double=1){c.saveGState();c.setAlpha(alpha);c.beginTransparencyLayer(auxiliaryInfo:nil);gradient(c,CGRect(x:x,y:y,width:s,height:s),s*0.24,"#788BAA","#1C2942",1,1,"#D9E7FF",0.32);star(c,x+s*0.25,y+s*0.23,s*0.5,"#F2F6FF");c.endTransparencyLayer();c.restoreGState()}
+func full(_ c:CGContext,_ im:CGImage,_ alpha:Double=1){draw(c,im,CGRect(x:0,y:0,width:1920,height:1080),alpha:alpha)}
+func arrowButton(_ c:CGContext,_ press:Double=0,_ alpha:Double=1){c.saveGState();c.setAlpha(alpha);c.translateBy(x:1530,y:771);let s=1-0.08*press;c.scaleBy(x:s,y:s);c.setFillColor(color(press>0 ? "#AFCFFF":"#DBE7FF"));c.fillEllipse(in:CGRect(x:-30,y:-30,width:60,height:60));c.setStrokeColor(color("#1C2840"));c.setLineWidth(6);c.setLineCap(.round);c.setLineJoin(.round);c.move(to:CGPoint(x:0,y:14+press));c.addLine(to:CGPoint(x:0,y:-14+press));c.move(to:CGPoint(x:-12,y:-2+press));c.addLine(to:CGPoint(x:0,y:-14+press));c.addLine(to:CGPoint(x:12,y:-2+press));c.strokePath();c.restoreGState()}
+func pressure(_ t:Double,_ start:Double,_ length:Double=0.20)->Double {if t<start || t>start+length{return 0};let u=(t-start)/length;return u<0.35 ? smooth(u/0.35):1-smooth((u-0.35)/0.65)}
+func lerpPoint(_ a:CGPoint,_ b:CGPoint,_ t:Double)->CGPoint {point(a,b,ease(t))}
+
+// Presentation gallery: the layout move finishes before any pointer hover.
+// Each tile reacts only after the tip enters it; no spatial anticipation field.
+let galleryCenters=(0..<6).map{385.0+230.0*Double($0)}
+let galleryY=535.0,gallerySize=166.0,galleryGrowth=22.0
+let pointerStart=4.0,firstArrival=4.30,dwell=0.25,travel=0.52
+let collapseStart=8.40,collapseEnd=9.20
+func arrival(_ i:Int)->Double{firstArrival+Double(i)*(dwell+travel)}
+func galleryPointer(_ t:Double)->CGPoint{
+ if t<firstArrival{return CGPoint(x:mix(240,galleryCenters[0],ease((t-pointerStart)/(firstArrival-pointerStart))),y:550)}
+ for i in 0..<5 {
+  let depart=arrival(i)+dwell,end=arrival(i+1)
+  if t<depart{return CGPoint(x:galleryCenters[i],y:550)}
+  if t<end{return CGPoint(x:mix(galleryCenters[i],galleryCenters[i+1],ease((t-depart)/travel)),y:550)}
+ }
+ return CGPoint(x:galleryCenters[5],y:550)
+}
+func pointerCrossing(_ x:Double)->Double{
+ var low=pointerStart,high=collapseStart
+ for _ in 0..<60 {let mid=(low+high)/2;if galleryPointer(mid).x<x{low=mid}else{high=mid}}
+ return (low+high)/2
+}
+let entered=galleryCenters.map{pointerCrossing($0-gallerySize/2)}
+let exited=(0..<6).map{i in i==5 ? collapseStart:pointerCrossing(galleryCenters[i]+(gallerySize+galleryGrowth)/2)}
+func galleryHover(_ i:Int,_ t:Double)->Double{
+ let enter=entered[i],peak=arrival(i),leave=exited[i]
+ return ease((t-enter)/(peak-enter))*(1-ease((t-leave)/0.20))
+}
+func drawApp(_ c:CGContext,_ i:Int,_ center:CGPoint,_ size:Double,_ alpha:Double=1){
+ let x=center.x-size/2,y=center.y-size/2
+ let fullTile=[0,1,3,5].contains(i),pad=([0,1,3].contains(i) ? -0.1214:fullTile ? 0:0.15)
+ c.saveGState();c.setAlpha(alpha);c.beginTransparencyLayer(auxiliaryInfo:nil)
+ if !fullTile{rounded(c,CGRect(x:x,y:y,width:size,height:size),size*0.22,"#F7F8FB",1,"#FFFFFF",0.20)}
+ draw(c,icons[i],CGRect(x:x+size*pad,y:y+size*pad,width:size*(1-2*pad),height:size*(1-2*pad)))
+ c.endTransparencyLayer();c.restoreGState()
+}
+func assistantName(_ c:CGContext,_ alpha:Double=1){
+ text(c,"AI Assistant",960,386,42,ink,true,true,alpha)
+}
+func gallery(_ c:CGContext,_ t:Double){
+ let lift=ease((t-3.15)/0.70),collapse=ease((t-collapseStart)/(collapseEnd-collapseStart))
+ let left=mix(340,220,lift),top=mix(869,407,lift),width=mix(1240,1480,lift),height=mix(166,287,lift)
+ let shelf=CGRect(x:mix(left,815,collapse),y:mix(top,405,collapse),width:mix(width,290,collapse),height:mix(height,266,collapse))
+ gradient(c,shelf,mix(38,46,lift),"#C4CEDD","#6D7D96",0.16,0.12,"#E2E8F5",0.22)
+ for i in 0..<6 {
+  let hover=galleryHover(i,t)
+  let center=CGPoint(x:mix(mix(460+200*Double(i),galleryCenters[i],lift),960,collapse),y:mix(954,galleryY,lift))
+  let size=mix(110,gallerySize,lift)+galleryGrowth*hover
+  let iconAlpha=1-smooth(collapse/0.64)
+  drawApp(c,i,center,size*(1-0.20*collapse),iconAlpha)
+  let labelAlpha=smooth((t-3.55)/0.30)*(1-smooth(collapse/0.35))
+  text(c,names[i],galleryCenters[i],666,29,ink,false,true,labelAlpha)
+ }
+ if collapse>0 {
+  let a=smooth((collapse-0.40)/0.40),size=mix(166,210,smooth((collapse-0.40)/0.60))
+  assistant(c,960-size/2,galleryY-size/2,size,a)
+  assistantName(c,smooth((collapse-0.55)/0.45))
+ }
+}
+func finalGallery(_ c:CGContext){
+ gradient(c,CGRect(x:815,y:405,width:290,height:266),46,"#C4CEDD","#6D7D96",0.16,0.12,"#E2E8F5",0.22)
+ assistant(c,855,430,210);assistantName(c)
+}
+func registeredSourceFront(_ c:CGContext,_ time:Double){
+ // Before the canonical plane takes over, register the two adjacent source
+ // lid poses to one interpolated outer edge before blending their textures.
+ // This avoids the 30fps source's two-outline blend at the handoff boundary.
+ let f=time*30,lo=Int(floor(f)),fraction=f-Double(lo)
+ let edge=[27:1022.0,28:993.0,29:961.0,30:927.0]
+ let target=monotone([0.9,28.0/30,29.0/30,1.0],[1022,993,961,927],time)
+ let cut=1065*plateScale+plateOffset.y
+ c.setFillColor(CGColor(gray:0,alpha:1));c.fill(CGRect(x:0,y:0,width:1920,height:cut))
+ for (i,a) in [(lo,1.0),(lo+1,fraction)] {
+  if a<=0{continue}
+  let scale=(1065-target)/(1065-edge[i]!)
+  let top=1065-1065*scale
+  let q=[CGPoint(x:0,y:top),CGPoint(x:3456,y:top),CGPoint(x:3456,y:1065),CGPoint(x:0,y:1065)].map{CGPoint(x:$0.x*plateScale+plateOffset.x,y:$0.y*plateScale+plateOffset.y)}
+  let im=maskedHardwareFrame(i).cropping(to:CGRect(x:0,y:0,width:3456,height:1065))!
+  warp(c,CIImage(cgImage:im),q,a)
+ }
+}
+func drawActualOpening(_ c:CGContext,_ time:Double,_ unusedAlpha:Double){
+ // Single opaque front-lid takeover while the screen is still black.
+ // The measured physical rim keeps its thickness at grazing angles, unlike
+ // a flat plane projection. This matches the source silhouette without
+ // showing two independently positioned edges during an alpha dissolve.
+ drawActualClosure(c,time)
+ if time<0.98{if time>=0.9{registeredSourceFront(c,time)};return}
+ let q=fittedScreenQuad(time),m=homography(sourceQuad,q)
+ let cut=project(CGPoint(x:2028.5,y:1065),m).y*plateScale+plateOffset.y
+ func stage(_ p:CGPoint)->CGPoint{CGPoint(x:p.x*plateScale+plateOffset.x,y:p.y*plateScale+plateOffset.y)}
+ let target=q.map{stage($0)}
+ c.saveGState()
+ c.setFillColor(CGColor(gray:0,alpha:1));c.fill(CGRect(x:0,y:0,width:1920,height:cut))
+ let lower=[CGPoint(x:0,y:580),CGPoint(x:3456,y:580),CGPoint(x:3456,y:1065),CGPoint(x:0,y:1065)].map{stage(project($0,m))}
+ warp(c,canonicalLowerLid,lower)
+ let physicalRim=monotone([0.98,1.0,1.1,1.2,1.3,1.4,1.5,1.7,1.9],[22.2,22.769,27.226,27.674,30.198,31.532,31.0,31.2,32.0],time)
+ let projectedRim=q[0].y-project(CGPoint(x:2028.5,y:548),m).y
+ let factor=physicalRim/projectedRim
+ let upper=[CGPoint(x:0,y:0),CGPoint(x:3456,y:0),CGPoint(x:3456,y:580),CGPoint(x:0,y:580)].map{p -> CGPoint in
+  let r=project(p,m)
+  return stage(CGPoint(x:r.x,y:q[0].y+(r.y-q[0].y)*factor))
+ }
+ warp(c,canonicalTopRim,upper)
+ warp(c,desktopCI,target,smooth((time-0.98)/0.40))
+ c.restoreGState()
+}
+func cameraPush(_ c:CGContext,_ time:Double){
+ // A small real camera movement overlaps the end of the hinge motion and the
+ // start of the perspective zoom; there is no fully-open static pause.
+ let u=clamp((time-0.95)/2.05),s=1+0.05*pow(sin(Double.pi*u),2)
+ c.translateBy(x:960,y:500);c.scaleBy(x:s,y:s);c.translateBy(x:-960,y:-500)
+}
+func intro(_ c:CGContext,_ t:Double){
+ if t<0.15{drawActualClosure(c,0)}
+ else if t<1.55{
+  c.saveGState();cameraPush(c,t)
+  let u=(t-0.15)/1.40
+  drawActualOpening(c,closureSourceTime((1-u)*1.35),1)
+  c.restoreGState()
+ }
+ else if t<3.00{
+  c.saveGState();cameraPush(c,t)
+  cameraPlate(c,ease((t-1.55)/1.45))
+  c.restoreGState()
+ }
+ else if t<3.00{full(c,desktop)}
+ else if t<collapseEnd {
+  full(c,cleanDesktop);gallery(c,t)
+  // Handoff at matched idle geometry, before the lift starts: no double sizes.
+  if t<3.15{full(c,desktop,1-smooth((t-3.00)/0.15))}
+  let p=galleryPointer(t)
+  let cu=ease((t-collapseStart)/(collapseEnd-collapseStart))
+  let cp=point(p,CGPoint(x:1012,y:595),cu)
+  cursor(c,cp.x,cp.y,0,smooth((t-3.92)/0.08))
+ } else {full(c,cleanDesktop);finalGallery(c);cursor(c,1012,595)}
+}
+
+func render(_ c:CGContext,_ t:Double){
+ c.setFillColor(color("#000000"));c.fill(CGRect(x:0,y:0,width:W,height:H));c.saveGState();c.translateBy(x:0,y:Double(H));c.scaleBy(x:2,y:-2)
+ intro(c,t)
+ c.restoreGState()
+}
+let basename="opening-sequence"
+func still(_ time:Double,_ name:String){let c=CGContext(data:nil,width:W,height:H,bitsPerComponent:8,bytesPerRow:0,space:srgb,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!;render(c,time);save(c.makeImage()!,name)}
+let sampleTimes=[0.0,0.70,1.0,1.45,1.60,2.3,3.15,3.50,3.85,4.15,4.30,5.07,5.84,6.61,7.38,8.15,8.70,9.20,11.4]
+for (i,t) in sampleTimes.enumerated(){still(t,"\(basename)-sample-\(i).png")}
+still(0,"\(basename)-poster.png");still(duration-1/60,"\(basename)-end.png")
+if CommandLine.arguments.contains("--inspection-frames"){
+ for i in 36...108{if i%3==0{still(Double(i)/60,String(format:"hinge-%03d.png",i))}}
+ for i in 180...552{if i%3==0{still(Double(i)/60,String(format:"gallery-%03d.png",i))}}
+}
+if CommandLine.arguments.contains("--gallery-calibration"){
+ var samples=[[String:Any]](),beforeEntryMax=0.0,minGap=Double.infinity,peakError=0.0
+ for f in 180...552 {
+  let t=Double(f)/60,p=galleryPointer(t),sizes=(0..<6).map{gallerySize+galleryGrowth*galleryHover($0,t)}
+  for i in 0..<6 where t<entered[i]{beforeEntryMax=max(beforeEntryMax,sizes[i]-gallerySize)}
+  for i in 0..<5{minGap=min(minGap,galleryCenters[i+1]-galleryCenters[i]-(sizes[i]+sizes[i+1])/2)}
+  if f%3==0{samples.append(["frame":f,"time":t,"pointer":[p.x,p.y],"sizes":sizes])}
+ }
+ for i in 0..<6{peakError=max(peakError,abs(galleryPointer(arrival(i)).x-galleryCenters[i]))}
+ let timing=(0..<6).map{i -> [String:Any] in ["name":names[i],"center_x":galleryCenters[i],"entry_time":entered[i],"peak_time":arrival(i),"exit_time":exited[i]]}
+ let report:[String:Any]=["layout":"centered presentation gallery","baseline":"icon center fixed at y535 during hover","idle_size":gallerySize,"peak_size":gallerySize+galleryGrowth,"global_hover_field":false,"pointer_y":550,"growth_before_tip_entry":beforeEntryMax,"peak_pointer_center_error":peakError,"minimum_tile_gap":minGap,"timing":timing,"samples":samples]
+ let d=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);try d.write(to:outputRoot.appendingPathComponent("gallery-geometry-qa.json"))
+}
+if previewOnly{print("Preview \(mode) complete");exit(0)}
+let movieBase=dockMovie ? "dock-preview":basename
+let writeFrames=dockMovie ? 384:frames
+let target=outputRoot.appendingPathComponent("\(movieBase)-4k60-hevc.mov");try? FileManager.default.removeItem(at:target)
+let writer=try AVAssetWriter(outputURL:target,fileType:.mov)
+let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.hevc,AVVideoWidthKey:W,AVVideoHeightKey:H,AVVideoColorPropertiesKey:[AVVideoColorPrimariesKey:AVVideoColorPrimaries_ITU_R_709_2,AVVideoTransferFunctionKey:AVVideoTransferFunction_IEC_sRGB,AVVideoYCbCrMatrixKey:AVVideoYCbCrMatrix_ITU_R_709_2],AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:65_000_000,AVVideoMaxKeyFrameIntervalKey:60,AVVideoExpectedSourceFrameRateKey:60,AVVideoAllowFrameReorderingKey:false,AVVideoProfileLevelKey:kVTProfileLevel_HEVC_Main_AutoLevel]])
+input.expectsMediaDataInRealTime=false
+let adaptor=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32ARGB,kCVPixelBufferWidthKey as String:W,kCVPixelBufferHeightKey as String:H,kCVPixelBufferCGImageCompatibilityKey as String:true,kCVPixelBufferCGBitmapContextCompatibilityKey as String:true])
+writer.add(input);guard writer.startWriting()else{fatalError("writer start \(String(describing:writer.error))")};writer.startSession(atSourceTime:.zero)
+for i in 0..<writeFrames{while !input.isReadyForMoreMediaData{Thread.sleep(forTimeInterval:0.003)};autoreleasepool{var raw:CVPixelBuffer?;CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,adaptor.pixelBufferPool!,&raw);let px=raw!;CVPixelBufferLockBaseAddress(px,[]);let c=CGContext(data:CVPixelBufferGetBaseAddress(px),width:W,height:H,bitsPerComponent:8,bytesPerRow:CVPixelBufferGetBytesPerRow(px),space:srgb,bitmapInfo:CGImageAlphaInfo.noneSkipFirst.rawValue)!;render(c,Double(i)/60+(dockMovie ? 3.00:0));CVPixelBufferUnlockBaseAddress(px,[]);guard adaptor.append(px,withPresentationTime:CMTime(value:Int64(i),timescale:fps))else{fatalError("append failed")}};if i%180==0{print("\(mode) \(i)/\(frames)")}}
+input.markAsFinished();let done=DispatchSemaphore(value:0);writer.finishWriting{done.signal()};done.wait();guard writer.status == .completed else{fatalError("writer finish \(String(describing:writer.error))")}
+let final=AVURLAsset(url:target),track=final.tracks(withMediaType:.video).first!
+let report:[String:Any]=["path":target.path,"duration":CMTimeGetSeconds(final.duration),"width":track.naturalSize.width,"height":track.naturalSize.height,"fps":track.nominalFrameRate,"frames":writeFrames,"audio_tracks":final.tracks(withMediaType:.audio).count,"codec":"HEVC","bytes":(try! target.resourceValues(forKeys:[.fileSizeKey])).fileSize!,"poster":outputRoot.appendingPathComponent("\(basename)-poster.png").path,"endframe":outputRoot.appendingPathComponent("\(basename)-end.png").path]
+let data=try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]);try data.write(to:outputRoot.appendingPathComponent("\(movieBase)-validation.json"));print(String(data:data,encoding:.utf8)!)

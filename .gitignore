@@ -5,9 +5,11 @@ __pycache__/
 build/
 output/
 .cache/
-# Local historical references need provenance/rights review before publication.
-# Neutral runnable scenes and their selected demo media do not depend on these.
-assets/reference/
+# The selected historical reference pack is versioned. These three local copies
+# duplicate the canonical assets linked in assets/reference/provenance.json.
+/assets/reference/laptop-hardware/apple-pv-open-large-2x.mp4
+/assets/reference/laptop-hardware/screen-tracking.json
+/assets/reference/table/toy-table.png
 # Avoid committing private sources or a user's current presentation by accident.
 my-project/sources/*
 !my-project/sources/manifest.json

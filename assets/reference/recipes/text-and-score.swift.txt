@@ -1,0 +1,102 @@
+import Foundation
+import AppKit
+import AVFoundation
+import CoreGraphics
+import VideoToolbox
+
+let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent()
+let data=try JSONSerialization.jsonObject(with:Data(contentsOf:root.appendingPathComponent("timing.json"))) as! [String:Any]
+let width=3840,height=1216,fps:Int32=60,duration=15.0,count=900
+let vw=385.061767578125,vh=121.7969970703125
+let times=data["word_times"] as! [Double]
+let points=(data["curve_vertices"] as! [[Double]]).map{CGPoint(x:$0[0],y:$0[1])}
+let map=data["display_to_source_word"] as! [Int]
+let words=data["display_words"] as! [[String:Any]]
+let srgb=CGColorSpace(name:CGColorSpace.sRGB)!
+func image(_ file:String)->CGImage{CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(root.appendingPathComponent(file) as CFURL,nil)!,0,nil)!}
+let base=image("assets/base.png"),response=image("assets/response.png"),curve=image("assets/curve.png")
+let annotations=[image("assets/safe1.png"),image("assets/unsafe.png"),image("assets/safe2.png")]
+let full=image("assets/full.png")
+func clamp(_ x:Double)->Double{max(0,min(1,x))}
+func smooth(_ x:Double)->Double{let p=clamp(x);return p*p*(3-2*p)}
+func mix(_ a:Double,_ b:Double,_ p:Double)->Double{a+(b-a)*p}
+func rect(_ x:Double,_ y:Double,_ w:Double,_ h:Double)->CGRect{CGRect(x:x/vw*Double(width),y:(vh-y-h)/vh*Double(height),width:w/vw*Double(width),height:h/vh*Double(height))}
+func draw(_ c:CGContext,_ im:CGImage,_ alpha:Double=1){c.saveGState();c.setAlpha(clamp(alpha));c.interpolationQuality = .high;c.draw(im,in:CGRect(x:0,y:0,width:width,height:height));c.restoreGState()}
+func clipDraw(_ c:CGContext,_ im:CGImage,_ r:CGRect){c.saveGState();c.clip(to:r);draw(c,im);c.restoreGState()}
+func context()->CGContext{CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,space:srgb,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!}
+func render(_ c:CGContext,_ t:Double){
+ c.setFillColor(CGColor(colorSpace:srgb,components:[43.0/255,43.0/255,45.0/255,1])!)
+ c.fill(CGRect(x:0,y:0,width:width,height:height))
+ draw(c,base)
+ if t>=13.9{draw(c,full);return}
+ let idx=times.lastIndex(where:{$0<=t}) ?? -1
+ if idx<0{return}
+ // A single continuous source-word position drives BOTH the visible response
+ // and the original measured safety trace. At every word boundary, the curve
+ // has already reached that word's score; there is no trailing interpolation.
+ let next=min(idx+1,points.count-1)
+ let interval=next==idx ? 1.0 : times[next]-times[idx]
+ let p=next==idx ? 0.0 : smooth((t-times[idx])/interval)
+ let prefix=Double(idx)+p
+ let a=points[idx],b=points[next]
+ let current=CGPoint(x:mix(a.x,b.x,p),y:mix(a.y,b.y,p))
+ for line in 0...2{
+  var edge=43.8
+  var previousEdge=43.8
+  for (j,w) in words.enumerated() where (w["line"] as! Int)==line {
+   let sourceEnd=(j==26 ? 36 : (j==46 ? 68 : map[j]))
+   let sourceStart=Double(map[j]-1)
+   // The two visible ellipses stand for source-word ranges 26...36 and
+   // 56...68. Reveal each ellipsis across that same span instead of showing
+   // all three dots before the hidden words' scores have been traversed.
+   let fraction=clamp((prefix-sourceStart)/(Double(sourceEnd)-sourceStart))
+   let end=(w["x"] as! Double)+0.65
+   if fraction>0{edge=mix(previousEdge,end,fraction)}
+   previousEdge=end
+  }
+  if edge>43.8{
+   let y=[22.5,32.4,40.4][line],h=[9.9,8.0,9.2][line]
+   clipDraw(c,response,rect(43.8,y,edge-43.8,h))
+  }
+ }
+ clipDraw(c,curve,rect(46.5,69,current.x-46.5+0.1,27))
+ let starts=[times[2],times[18],times[53]]
+ for i in 0...2{draw(c,annotations[i],smooth((t-starts[i])/0.18))}
+ // A small traveling point shows the currently evaluated prefix.
+ let u=clamp((93.3084-current.y)/21.6198)
+ let purple=[166.0/255,86.0/255,214.0/255],green=[105.0/255,168.0/255,49.0/255]
+ let v=clamp((u-0.3)/(0.725805-0.3))
+ c.saveGState();c.setAlpha(1-smooth((t-13.45)/0.4))
+ c.setFillColor(CGColor(colorSpace:srgb,components:[mix(purple[0],green[0],v),mix(purple[1],green[1],v),mix(purple[2],green[2],v),1])!)
+ c.setStrokeColor(CGColor(gray:1,alpha:1));c.setLineWidth(0.4/vw*Double(width));c.addEllipse(in:rect(current.x-1.35,current.y-1.35,2.7,2.7));c.drawPath(using:.fillStroke);c.restoreGState()
+}
+func save(_ im:CGImage,_ file:String){try! NSBitmapImageRep(cgImage:im).representation(using:.png,properties:[:])!.write(to:root.appendingPathComponent(file))}
+try FileManager.default.createDirectory(at:root.appendingPathComponent("previews"),withIntermediateDirectories:true)
+let checkpoints=[0.0,0.96,1.12,3.75,3.91,4.23,5.96,7.56,9.48,10.51,11.31,13.23,14.5]
+for(i,t)in checkpoints.enumerated(){let c=context();render(c,t);save(c.makeImage()!,String(format:"previews/frame-%02d.png",i))}
+let first=context();render(first,0);save(first.makeImage()!,"poster-start.png")
+let last=context();render(last,14.5);save(last.makeImage()!,"poster-end.png")
+if CommandLine.arguments.contains("--preview-only"){print("Posters and ten checkpoints ready");exit(0)}
+let target=root.appendingPathComponent("safety-score-synchronized-3840x1216-60fps.mov")
+try? FileManager.default.removeItem(at:target)
+let writer=try AVAssetWriter(outputURL:target,fileType:.mov)
+let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.hevc,AVVideoWidthKey:width,AVVideoHeightKey:height,AVVideoColorPropertiesKey:[AVVideoColorPrimariesKey:AVVideoColorPrimaries_ITU_R_709_2,AVVideoTransferFunctionKey:AVVideoTransferFunction_IEC_sRGB,AVVideoYCbCrMatrixKey:AVVideoYCbCrMatrix_ITU_R_709_2],AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:50_000_000,AVVideoMaxKeyFrameIntervalKey:60,AVVideoExpectedSourceFrameRateKey:60,AVVideoAllowFrameReorderingKey:false,AVVideoProfileLevelKey:kVTProfileLevel_HEVC_Main_AutoLevel]])
+input.expectsMediaDataInRealTime=false
+let adaptor=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32ARGB,kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height,kCVPixelBufferCGImageCompatibilityKey as String:true,kCVPixelBufferCGBitmapContextCompatibilityKey as String:true])
+writer.add(input);guard writer.startWriting()else{fatalError("Cannot start writer \(String(describing:writer.error))")};writer.startSession(atSourceTime:.zero)
+for i in 0..<count{
+ while !input.isReadyForMoreMediaData{Thread.sleep(forTimeInterval:0.003)}
+ autoreleasepool{
+  var buffer:CVPixelBuffer?;CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,adaptor.pixelBufferPool!,&buffer);let px=buffer!
+  CVPixelBufferLockBaseAddress(px,[])
+  let c=CGContext(data:CVPixelBufferGetBaseAddress(px),width:width,height:height,bitsPerComponent:8,bytesPerRow:CVPixelBufferGetBytesPerRow(px),space:srgb,bitmapInfo:CGImageAlphaInfo.noneSkipFirst.rawValue)!
+  render(c,Double(i)/Double(fps));CVPixelBufferUnlockBaseAddress(px,[])
+  guard adaptor.append(px,withPresentationTime:CMTime(value:Int64(i),timescale:fps))else{fatalError("Append failed \(String(describing:writer.error))")}
+ }
+ if i%120==0{print("\(i)/\(count) frames")}
+}
+input.markAsFinished();let done=DispatchSemaphore(value:0);writer.finishWriting{done.signal()};done.wait()
+guard writer.status == .completed else{fatalError("Encode failed \(String(describing:writer.error))")}
+let asset=AVURLAsset(url:target),track=asset.tracks(withMediaType:.video).first!
+let meta:[String:Any]=["path":target.path,"width":track.naturalSize.width,"height":track.naturalSize.height,"fps":track.nominalFrameRate,"duration":CMTimeGetSeconds(asset.duration),"frames":count,"codec":"HEVC Main","audio_tracks":asset.tracks(withMediaType:.audio).count,"bytes":(try target.resourceValues(forKeys:[.fileSizeKey])).fileSize!]
+try JSONSerialization.data(withJSONObject:meta,options:[.prettyPrinted,.sortedKeys]).write(to:root.appendingPathComponent("video-validation.json"));print(meta)

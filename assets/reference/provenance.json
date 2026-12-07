@@ -1,0 +1,304 @@
+{
+  "schema_version": 1,
+  "purpose": "Versioned original figure layers, animation source snapshots, geometry, and timing for study and adaptation. Use the catalog-selected current renderers for supported execution.",
+  "records": [
+    {
+      "id": "laptop-hardware--apple-pv-open-large-2x.mp4",
+      "path": "assets/device/apple-pv-open-large-2x.mp4",
+      "source_archive_label": "defense_slides/_tmp/opening-v11/opening/hardware/apple-pv-open-large-2x.mp4",
+      "source_sha256": "0eeeceed42132ac92fe32c35eb5cff783baa1e7927839fc6dce852d8dc728e86",
+      "packaged_sha256": "0eeeceed42132ac92fe32c35eb5cff783baa1e7927839fc6dce852d8dc728e86",
+      "bytes": 3043265,
+      "redistribution_status": "not_reviewed",
+      "use": "Shared canonical asset used by the current renderer and preserved here by reference.",
+      "transformation": "byte-identical copy",
+      "origin_url": "https://www.apple.com/105/media/us/macbook-pro/2025/785e1bc4-d1bd-4cf4-b1b3-94b9411c9e74/anim/pv-hero/large_2x.mp4",
+      "legacy_path": "assets/reference/laptop-hardware/apple-pv-open-large-2x.mp4"
+    },
+    {
+      "id": "laptop-hardware--screen-tracking.json",
+      "path": "assets/device/screen-tracking.json",
+      "source_archive_label": "defense_slides/_tmp/opening-v11/opening/hardware/screen-tracking.json",
+      "source_sha256": "073209737a3542160f31d664d9b977587dd05b6f663219da6830c6925ea31311",
+      "packaged_sha256": "6b054a61c1e190a0fbca3d182a625b5561b346e8bfdda05217c75a5f97cbd07d",
+      "bytes": 28398,
+      "redistribution_status": "not_reviewed",
+      "use": "Shared canonical asset used by the current renderer and preserved here by reference.",
+      "transformation": "absolute local filesystem prefixes replaced with symbolic archive labels",
+      "legacy_path": "assets/reference/laptop-hardware/screen-tracking.json"
+    },
+    {
+      "id": "laptop-hardware--original-timing-reference.json",
+      "path": "assets/reference/laptop-hardware/original-timing-reference.json",
+      "source_archive_label": "defense_slides/_tmp/opening-v14/opening/timing-config.json",
+      "source_sha256": "bdf3d6d72412cc2a5e58ff9091ac3f3279658da7c257c81cacf85780ed010fd1",
+      "packaged_sha256": "bdf3d6d72412cc2a5e58ff9091ac3f3279658da7c257c81cacf85780ed010fd1",
+      "bytes": 2791,
+      "redistribution_status": "not_reviewed",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--device-story.swift.txt",
+      "path": "assets/reference/recipes/device-story.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/opening-v14/opening/render_opening.swift",
+      "source_sha256": "3cedd88b638113638ef9f13d3a4a5680d38a2eb179c6af5eb4825bbf3ba529ce",
+      "packaged_sha256": "3cedd88b638113638ef9f13d3a4a5680d38a2eb179c6af5eb4825bbf3ba529ce",
+      "bytes": 27099,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--framework-to-portfolio.swift.txt",
+      "path": "assets/reference/recipes/framework-to-portfolio.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v71/motion/spin/render.swift",
+      "source_sha256": "d018841235794a88ec151c9edea3613431efbb2f6ded3503bb6d638782e69131",
+      "packaged_sha256": "0e479b48a54784ade5bd99675df3bf21343becd403727d6822964dd90f339bc4",
+      "bytes": 9280,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "absolute local filesystem prefixes replaced with symbolic archive labels"
+    },
+    {
+      "id": "recipes--branch-and-merge.swift.txt",
+      "path": "assets/reference/recipes/branch-and-merge.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v72/unitable-motion/modular/render.swift",
+      "source_sha256": "810eeac76b8f2f402f428425360ef601e838917dfd4cd20932181890bcc40521",
+      "packaged_sha256": "810eeac76b8f2f402f428425360ef601e838917dfd4cd20932181890bcc40521",
+      "bytes": 23009,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--masked-token-training.swift.txt",
+      "path": "assets/reference/recipes/masked-token-training.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v72/unitable-motion/training/render.swift",
+      "source_sha256": "9f0307b8340ef6834c5f4d46084f0e6e3b02e82cdc0d471f65b629d210afa885",
+      "packaged_sha256": "9f0307b8340ef6834c5f4d46084f0e6e3b02e82cdc0d471f65b629d210afa885",
+      "bytes": 18091,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--surface-build.swift.txt",
+      "path": "assets/reference/recipes/surface-build.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v64/motion-basin/render-3d.swift",
+      "source_sha256": "6b11bf5620c39ca3f247fc76c9ac54e5abb4afa2e1702b58f8c59dbcbaa18798",
+      "packaged_sha256": "6b11bf5620c39ca3f247fc76c9ac54e5abb4afa2e1702b58f8c59dbcbaa18798",
+      "bytes": 20947,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--surface-trajectories.swift.txt",
+      "path": "assets/reference/recipes/surface-trajectories.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v50/motion41/render-checkpoints.swift",
+      "source_sha256": "271b2cb220b0f93d66268df86db575cf25f62cf6d6ef4ab27eb2783d4f6d6335",
+      "packaged_sha256": "271b2cb220b0f93d66268df86db575cf25f62cf6d6ef4ab27eb2783d4f6d6335",
+      "bytes": 16524,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--video-budget.swift.txt",
+      "path": "assets/reference/recipes/video-budget.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v53/vlm/factor-motion/render.swift",
+      "source_sha256": "74c6eb76120f00052d40c370ad3bcc9cc34581ecbcfddae88b4b2ebf39cafb7d",
+      "packaged_sha256": "74c6eb76120f00052d40c370ad3bcc9cc34581ecbcfddae88b4b2ebf39cafb7d",
+      "bytes": 8504,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--text-and-score.swift.txt",
+      "path": "assets/reference/recipes/text-and-score.swift.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v44/motion50/render-animation.swift",
+      "source_sha256": "8b11a5b5cef94a21cd9c14c00487632345b9581dc58d107bcfcf386647e6c7f5",
+      "packaged_sha256": "8b11a5b5cef94a21cd9c14c00487632345b9581dc58d107bcfcf386647e6c7f5",
+      "bytes": 7856,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "recipes--light-reveal.py.txt",
+      "path": "assets/reference/recipes/light-reveal.py.txt",
+      "source_archive_label": "defense_slides/_tmp/polish-v72/ending-motion/tesla/render.py",
+      "source_sha256": "9166220d663ad494093de2251bec43a68c6ed6b9558df323a0cc62b292a104de",
+      "packaged_sha256": "9166220d663ad494093de2251bec43a68c6ed6b9558df323a0cc62b292a104de",
+      "bytes": 7776,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled historical reference; adapt through the supported scene, not by executing this snapshot.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--ring-align.png",
+      "path": "assets/reference/framework/ring-align.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/assets/ring-align.png",
+      "source_sha256": "8e1acda3d4ff0ddc24076da2c3f44086900fd74b156ad6bc8d25c5a519f0a895",
+      "packaged_sha256": "8e1acda3d4ff0ddc24076da2c3f44086900fd74b156ad6bc8d25c5a519f0a895",
+      "bytes": 33448,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--ring-design.png",
+      "path": "assets/reference/framework/ring-design.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/assets/ring-design.png",
+      "source_sha256": "1b6882c9bebe3429cf608b782cf5722cafbdacb445ce458ab50d1779ed1f5273",
+      "packaged_sha256": "1b6882c9bebe3429cf608b782cf5722cafbdacb445ce458ab50d1779ed1f5273",
+      "bytes": 35099,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--ring-scale.png",
+      "path": "assets/reference/framework/ring-scale.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/assets/ring-scale.png",
+      "source_sha256": "b506594739ad33fc823af5ed631de2a0c273b17ae2e830a4529686f7dc6781a9",
+      "packaged_sha256": "b506594739ad33fc823af5ed631de2a0c273b17ae2e830a4529686f7dc6781a9",
+      "bytes": 44127,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--figure-core-8x.png",
+      "path": "assets/reference/framework/figure-core-8x.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/motion/figure-core-8x.png",
+      "source_sha256": "6620afcaddfb3bfcb774ffa99be9826ce208bf40aee93c9ddda6dadf646b13fc",
+      "packaged_sha256": "6620afcaddfb3bfcb774ffa99be9826ce208bf40aee93c9ddda6dadf646b13fc",
+      "bytes": 640006,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--figure-connected-8x.png",
+      "path": "assets/reference/framework/figure-connected-8x.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/motion/figure-connected-8x.png",
+      "source_sha256": "bb31b8bbd7f78e981bbc30b36d64b1c7dfcefdd5fb71420c9e3918b02513d7ba",
+      "packaged_sha256": "bb31b8bbd7f78e981bbc30b36d64b1c7dfcefdd5fb71420c9e3918b02513d7ba",
+      "bytes": 819751,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "framework--figure-labels-8x.png",
+      "path": "assets/reference/framework/figure-labels-8x.png",
+      "source_archive_label": "defense_slides/_tmp/opening-v16/motion/portfolio/motion/figure-labels-8x.png",
+      "source_sha256": "883fb99eaf0e9021c9ceb41249de1cc01447ae557acc05b8c3ddbed647ab5d42",
+      "packaged_sha256": "883fb99eaf0e9021c9ceb41249de1cc01447ae557acc05b8c3ddbed647ab5d42",
+      "bytes": 152121,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "table--toy-table-dark.png",
+      "path": "assets/reference/table/toy-table-dark.png",
+      "source_archive_label": "defense_slides/_tmp/polish-v72/unitable-motion/modular/assets/toy-table-dark.png",
+      "source_sha256": "62c82354019bcde8107403c6200c7203f28b1f458acaa310b542ac805a424560",
+      "packaged_sha256": "62c82354019bcde8107403c6200c7203f28b1f458acaa310b542ac805a424560",
+      "bytes": 293377,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    },
+    {
+      "id": "table--toy-table.png",
+      "path": "assets/research/toy-table.png",
+      "source_archive_label": "defense_slides/_tmp/polish-v72/unitable-motion/training/assets/toy-table.png",
+      "source_sha256": "75fd5b4c071f2b2dc4c605b10da934ad0d8390a52c446e2663eaf75e4dfe9dea",
+      "packaged_sha256": "75fd5b4c071f2b2dc4c605b10da934ad0d8390a52c446e2663eaf75e4dfe9dea",
+      "bytes": 294081,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Shared canonical asset used by the current renderer and preserved here by reference.",
+      "transformation": "byte-identical copy",
+      "legacy_path": "assets/reference/table/toy-table.png"
+    },
+    {
+      "id": "table--toy-table-geometry.json",
+      "path": "assets/reference/table/toy-table-geometry.json",
+      "source_archive_label": "defense_slides/_tmp/table-v24/demo/assets/toy-table-geometry.json",
+      "source_sha256": "75b2b6051ad9628387997581d50b451c4fcaba09decd65c0f4742dde0f210acd",
+      "packaged_sha256": "75b2b6051ad9628387997581d50b451c4fcaba09decd65c0f4742dde0f210acd",
+      "bytes": 2455,
+      "redistribution_status": "authorship_and_dependencies_to_review",
+      "use": "Bundled original material for study and adaptation; not a current renderer dependency.",
+      "transformation": "byte-identical copy"
+    }
+  ],
+  "packaging": "All 21 unique reference-pack files are versioned. Three byte-identical assets are referenced at canonical repository paths instead of duplicated. All path fields are repository-relative; source_archive_label and legacy_path are provenance labels, not runtime dependencies.",
+  "rights_note": "Inclusion in the repository does not change the recorded authorship or third-party redistribution status. See LICENSE_STATUS.md and the asset-specific provenance.",
+  "documentation": [
+    "assets/reference/README.md",
+    "assets/reference/laptop-hardware/README.md"
+  ],
+  "recipe_routes": [
+    {
+      "record_id": "recipes--device-story.swift.txt",
+      "scene_ids": [
+        "device-story"
+      ]
+    },
+    {
+      "record_id": "recipes--framework-to-portfolio.swift.txt",
+      "scene_ids": [
+        "framework-to-portfolio"
+      ]
+    },
+    {
+      "record_id": "recipes--branch-and-merge.swift.txt",
+      "scene_ids": [
+        "branch-and-merge"
+      ]
+    },
+    {
+      "record_id": "recipes--masked-token-training.swift.txt",
+      "scene_ids": [
+        "learn-visual-vocabulary",
+        "masked-token-training"
+      ]
+    },
+    {
+      "record_id": "recipes--surface-build.swift.txt",
+      "scene_ids": [
+        "surface-build"
+      ]
+    },
+    {
+      "record_id": "recipes--surface-trajectories.swift.txt",
+      "scene_ids": [
+        "surface-trajectories"
+      ]
+    },
+    {
+      "record_id": "recipes--video-budget.swift.txt",
+      "scene_ids": [
+        "video-budget"
+      ]
+    },
+    {
+      "record_id": "recipes--text-and-score.swift.txt",
+      "scene_ids": [
+        "text-and-score"
+      ]
+    },
+    {
+      "record_id": "recipes--light-reveal.py.txt",
+      "scene_ids": [
+        "cinematic-title-reveal"
+      ]
+    }
+  ]
+}

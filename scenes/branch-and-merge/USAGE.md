@@ -48,4 +48,4 @@ Geometry uses a 1920×1080 design canvas and scales with the output dimensions. 
 
 ## Provenance
 
-Renderer lineage is recorded in `assets/research/provenance.json`. The optional historical snapshot is `assets/reference/recipes/branch-and-merge.swift.txt`; it is a local reference, not a runtime dependency. Everything required by this demo is in the project. Values are a synthetic teaching example, not clinical data or an empirical model result.
+Renderer lineage is recorded in `assets/research/provenance.json`. The bundled historical snapshot is `assets/reference/recipes/branch-and-merge.swift.txt`; it is a source reference, not a runtime dependency. Everything required by this demo is in the project. Values are a synthetic teaching example, not clinical data or an empirical model result.

@@ -1,0 +1,121 @@
+import Foundation
+import AppKit
+import AVFoundation
+import CoreGraphics
+import VideoToolbox
+let root=URL(fileURLWithPath:#filePath).deletingLastPathComponent()
+let assetRoot=URL(fileURLWithPath:"ARCHIVE_ROOT/opening-v16/motion/portfolio/motion")
+let base=assetRoot.deletingLastPathComponent()
+let mode=CommandLine.arguments.count>1 ? CommandLine.arguments[1] : "portfolio"
+let width=3840,height=2160,fps:Int32=60
+let duration=mode == "mission" ? 2.85 : 3.7
+let count=Int((duration*60).rounded())
+let name=mode == "mission" ? "mission-to-figure-4k60-hevc" : "figure-to-portfolio-4k60-hevc"
+let target=root.appendingPathComponent(name+".mov")
+func image(_ url:URL)->CGImage { let src=CGImageSourceCreateWithURL(url as CFURL,nil)!;return CGImageSourceCreateImageAtIndex(src,0,nil)! }
+let icons=["align","design","scale"].map{image(base.appendingPathComponent("assets/ring-\($0).png"))}
+let fig=image(assetRoot.appendingPathComponent("figure-static-4k.png"))
+let core=image(assetRoot.appendingPathComponent("figure-core-8x.png"))
+let connected=image(assetRoot.appendingPathComponent("figure-connected-8x.png"))
+let labels=image(assetRoot.appendingPathComponent("figure-labels-8x.png"))
+let header=image(assetRoot.appendingPathComponent("portfolio-header-native-4k.png"))
+let headerText=image(assetRoot.appendingPathComponent("portfolio-header-text-transparent-4k.png"))
+
+var missionFull:CGImage?=nil,missionText:CGImage?=nil
+if mode == "mission" {
+ missionFull=image(assetRoot.appendingPathComponent("mission-full-4k.png"))
+ missionText=image(assetRoot.appendingPathComponent("mission-without-icons-4k.png"))
+}
+let figRect=CGRect(x:260,y:-10,width:1400,height:1071.3043478261)
+let figureCenters=[CGPoint(x:960,y:114.7826086957),CGPoint(x:588.3621447826,y:758.4782608696),CGPoint(x:1331.63788,y:758.4782608696)]
+let missionCenters=[CGPoint(x:1716.36914,y:250),CGPoint(x:336.48047,y:852),CGPoint(x:1762.36816,y:852)]
+let spreadCenters=[CGPoint(x:110,y:480),CGPoint(x:730,y:480),CGPoint(x:1350,y:480)]
+let headerCenters=[CGPoint(x:110,y:105),CGPoint(x:730,y:105),CGPoint(x:1350,y:105)]
+let center=CGPoint(x:960,y:543.9130434783)
+let srgb=CGColorSpace(name:CGColorSpace.sRGB)!
+func clamp(_ v:Double)->Double {max(0,min(1,v))}
+func smooth(_ v:Double)->Double {let x=clamp(v);return x*x*(3-2*x)}
+func mix(_ a:Double,_ b:Double,_ p:Double)->Double {a+(b-a)*p}
+func point(_ a:CGPoint,_ b:CGPoint,_ p:Double)->CGPoint {CGPoint(x:mix(a.x,b.x,p),y:mix(a.y,b.y,p))}
+func draw(_ c:CGContext,_ im:CGImage,_ r:CGRect,alpha:Double=1,angle:Double=0) {
+ if alpha<=0{return};c.saveGState();c.setAlpha(clamp(alpha));c.interpolationQuality = .high
+ c.translateBy(x:r.midX*2,y:(1080-r.midY)*2);c.rotate(by:-angle)
+ c.draw(im,in:CGRect(x:-r.width,y:-r.height,width:r.width*2,height:r.height*2));c.restoreGState()
+}
+func full(_ c:CGContext,_ im:CGImage,alpha:Double=1){draw(c,im,CGRect(x:0,y:0,width:1920,height:1080),alpha:alpha)}
+func ring(_ c:CGContext,_ idx:Int,_ p:CGPoint,_ d:Double,alpha:Double=1,angle:Double=0){draw(c,icons[idx],CGRect(x:p.x-d/2,y:p.y-d/2,width:d,height:d),alpha:alpha,angle:angle)}
+func figureLayer(_ c:CGContext,_ im:CGImage,alpha:Double=1,scale:Double=1){
+ let rect=CGRect(x:center.x+(figRect.minX-center.x)*scale,y:center.y+(figRect.minY-center.y)*scale,width:figRect.width*scale,height:figRect.height*scale)
+ draw(c,im,rect,alpha:alpha)
+}
+func render(_ c:CGContext,_ t:Double) {
+ c.setFillColor(CGColor(colorSpace:srgb,components:[43/255,43/255,45/255,1])!);c.fill(CGRect(x:0,y:0,width:width,height:height))
+ if mode == "mission" {
+  if t<=0.28 {full(c,missionFull!);return}
+  if t>=2.4 {full(c,fig);return}
+  full(c,missionText!,alpha:1-smooth((t-0.3)/0.65))
+  let grow=smooth((t-1.00)/0.95)
+  figureLayer(c,core,alpha:grow,scale:0.76+0.24*grow)
+  figureLayer(c,labels,alpha:smooth((t-1.80)/0.55))
+  for i in 0..<3 {
+   let p=smooth((t-0.52-Double(i)*0.035)/1.35)
+   var pt=point(missionCenters[i],figureCenters[i],p)
+   pt.y += sin(p*Double.pi)*[-55.0,-22.0,-24.0][i]
+   ring(c,i,pt,mix(140,170.4347826087,p),angle:0.10*sin(p*Double.pi)*[1.0,-1.0,1.0][i])
+  }
+ }else{
+  if t<=0.28 {full(c,fig);return}
+  if t>=3.65 {full(c,header);return}
+  figureLayer(c,labels,alpha:1-smooth((t-0.30)/0.23))
+  let orbit=smooth((t-0.30)/1.12),theta = -4*Double.pi*orbit
+  let connectedAlpha=1-smooth((t-0.84)/0.62)
+  if connectedAlpha>0 {
+   // One rigid transform keeps the central bubble, its three legs, and all rings connected.
+   c.saveGState();c.setAlpha(connectedAlpha);c.interpolationQuality = .high
+   c.translateBy(x:center.x*2,y:(1080-center.y)*2);c.rotate(by:-theta)
+   let scale=1-0.55*orbit;c.scaleBy(x:scale,y:scale)
+   c.draw(connected,in:CGRect(x:(figRect.minX-center.x)*2,y:(center.y-figRect.maxY)*2,width:figRect.width*2,height:figRect.height*2))
+   c.restoreGState()
+  }
+  let expand=smooth((t-1.15)/0.86),rise=smooth((t-2.40)/1.08)
+  // Exact native right-side labels travel with the three icons into their column headers.
+  let headerDelta=375*(1-rise)
+  draw(c,headerText,CGRect(x:0,y:headerDelta,width:1920,height:1080),alpha:smooth((t-1.78)/0.31))
+  for i in 0..<3 {
+   let spread=point(center,spreadCenters[i],expand),pt=point(spread,headerCenters[i],rise)
+   let d=mix(70,140,expand)
+   ring(c,i,pt,d,alpha:smooth((t-1.15-Double(i)*0.02)/0.42),angle:0.22*(1-expand))
+  }
+ }
+}
+func savePNG(_ im:CGImage,_ file:String){let bmp=NSBitmapImageRep(cgImage:im);try! bmp.representation(using:.png,properties:[:])!.write(to:root.appendingPathComponent(file))}
+let sampleTimes = mode == "mission" ? [0.0,0.7,1.1,1.6,2.1,2.7] : [0.0,0.6,1.1,1.8,2.65,3.9]
+for (i,t) in sampleTimes.enumerated(){let c=CGContext(data:nil,width:width,height:height,bitsPerComponent:8,bytesPerRow:0,space:srgb,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!;render(c,t);savePNG(c.makeImage()!,"\(mode)-sample-\(i).png")}
+if CommandLine.arguments.contains("--preview-only"){print("Preview samples ready");exit(0)}
+try? FileManager.default.removeItem(at:target)
+let writer=try AVAssetWriter(outputURL:target,fileType:.mov)
+let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.hevc,AVVideoWidthKey:width,AVVideoHeightKey:height,AVVideoColorPropertiesKey:[AVVideoColorPrimariesKey:AVVideoColorPrimaries_ITU_R_709_2,AVVideoTransferFunctionKey:AVVideoTransferFunction_IEC_sRGB,AVVideoYCbCrMatrixKey:AVVideoYCbCrMatrix_ITU_R_709_2],AVVideoCompressionPropertiesKey:[AVVideoAverageBitRateKey:65_000_000,AVVideoMaxKeyFrameIntervalKey:60,AVVideoExpectedSourceFrameRateKey:60,AVVideoAllowFrameReorderingKey:false,AVVideoProfileLevelKey:kVTProfileLevel_HEVC_Main_AutoLevel]])
+input.expectsMediaDataInRealTime=false
+let adaptor=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32ARGB,kCVPixelBufferWidthKey as String:width,kCVPixelBufferHeightKey as String:height,kCVPixelBufferCGImageCompatibilityKey as String:true,kCVPixelBufferCGBitmapContextCompatibilityKey as String:true])
+writer.add(input);guard writer.startWriting() else{fatalError("Writer start failed \(String(describing:writer.error))")};writer.startSession(atSourceTime:.zero)
+for i in 0..<count {
+ while !input.isReadyForMoreMediaData {Thread.sleep(forTimeInterval:0.004)}
+ autoreleasepool {
+  var raw:CVPixelBuffer?;CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault,adaptor.pixelBufferPool!,&raw);let px=raw!
+  CVPixelBufferLockBaseAddress(px,[])
+  let c=CGContext(data:CVPixelBufferGetBaseAddress(px),width:width,height:height,bitsPerComponent:8,bytesPerRow:CVPixelBufferGetBytesPerRow(px),space:srgb,bitmapInfo:CGImageAlphaInfo.noneSkipFirst.rawValue)!
+  render(c,Double(i)/Double(count-1)*(245.0/60.0))
+  CVPixelBufferUnlockBaseAddress(px,[])
+  guard adaptor.append(px,withPresentationTime:CMTime(value:Int64(i),timescale:fps)) else{fatalError("Append failed \(String(describing:writer.error))")}
+ }
+ if i%60==0{print("\(mode): \(i)/\(count) frames")}
+}
+writer.endSession(atSourceTime:CMTime(value:Int64(count),timescale:fps));input.markAsFinished();let done=DispatchSemaphore(value:0);writer.finishWriting{done.signal()};done.wait()
+guard writer.status == .completed else{fatalError("Encode failed \(String(describing:writer.error))")}
+let asset=AVURLAsset(url:target),track=asset.tracks(withMediaType:.video).first!
+let gen=AVAssetImageGenerator(asset:asset);gen.appliesPreferredTrackTransform=true;gen.requestedTimeToleranceBefore = .zero;gen.requestedTimeToleranceAfter = .zero
+for (key,t) in [("start",0.0),("middle",duration/2),("end",Double(count-1)/60)] {
+ let im=try gen.copyCGImage(at:CMTime(seconds:t,preferredTimescale:600),actualTime:nil);savePNG(im,"\(mode)-decoded-\(key).png")
+}
+let validation:[String:Any]=["path":target.path,"width":track.naturalSize.width,"height":track.naturalSize.height,"fps":track.nominalFrameRate,"duration":CMTimeGetSeconds(asset.duration),"audio_tracks":asset.tracks(withMediaType:.audio).count,"frames":count,"codec":"HEVC","background":"#2B2B2D","bytes":(try! target.resourceValues(forKeys:[.fileSizeKey])).fileSize!]
+let data=try JSONSerialization.data(withJSONObject:validation,options:[.prettyPrinted,.sortedKeys]);try data.write(to:root.appendingPathComponent("\(mode)-video-validation.json"));print(String(data:data,encoding:.utf8)!)

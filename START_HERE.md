@@ -10,6 +10,14 @@ The agent does not need the original defense folder, previous chat, or personal 
 
 ## First run
 
+Clone the repository or download and extract its ZIP. The shared instructions,
+templates, demo assets, and [original reference pack](assets/reference/README.md)
+are included; no files from the old defense computer are needed for the supported
+workflow. Use Python 3.9 or newer. For full movie rendering, use a Mac with
+Apple's command-line developer tools; 3D surface scenes also need Metal support.
+For native slides, install Keynote and allow the agent's local host to control
+it through macOS Automation when requested.
+
 From the folder containing `studio.py`:
 
 ```sh
@@ -18,7 +26,7 @@ python3 studio.py catalog
 python3 studio.py --help
 ```
 
-`doctor` reports which local capabilities are available. Read the reported limitations before promising native output. Python handles the portable project workflow; the bundled movie renderer uses Swift and macOS frameworks. Native Keynote assembly also requires Keynote and local application access.
+`doctor` reports basic local tool availability. Read the reported limitations before promising native output; it does not verify Automation permission or Metal readiness. Python handles the portable project workflow; the bundled movie renderer uses Swift and macOS frameworks. Native Keynote assembly also requires Keynote and local application access.
 
 For the exact options supported by this checkout, use:
 
@@ -54,6 +62,23 @@ python3 studio.py ingest /path/to/source.pdf --project my-next-talk --kind auto
 ```
 
 Replace the source path with a real local file and pass `--project my-next-talk` to later commands. The initialized content is an illustrative garden example: replace its story, notes, scene labels, and assumptions with your researched topic. The agent writes the storyboard and notes between ingestion and validation. These commands do not call a language model or automatically turn a paper into a scientifically verified talk. See the [authoring contract](guides/authoring-contract.md) for actual supported fields.
+
+## Moving to another computer
+
+The repository carries the shared studio, including the selected original
+reference materials. Archived recipes explain how effects were first made;
+they are not standalone runnable tools. Follow their mapping to the supported
+scene catalog, and start from `scenes/<pattern>/scene.json`. Do not reuse absolute
+paths in saved demo `resolved-scene.json` files: `studio.py render` rebuilds those
+paths for the new checkout.
+
+Your current presentation needs a separate backup. Git intentionally ignores
+`my-project/sources/` except its manifest, `my-project/derived/`, generated
+`build/` and `output/` folders, caches, and temporary files. A source manifest is
+an index, not a copy of the sources. Before moving machines, preserve the whole
+`my-project` in private storage, including the final manually edited Keynote;
+restore it after downloading the library. Do not remove the cache or private-input
+ignore rules to make a project backup.
 
 ## Choose a starting route
 

@@ -71,5 +71,5 @@
       "data_status": "conceptual synthetic teaching example; not empirical evidence"
     }
   ],
-  "runtime_note": "All runtime paths are project-relative. Historical source_archive_label values identify archived provenance only; they are not paths the renderers open. Optional assets/reference snapshots may be omitted from a public package without affecting these renderers."
+  "runtime_note": "All runtime paths are repository-relative. Historical source_archive_label values identify provenance only; renderers do not open those paths. Selected original source snapshots are bundled under assets/reference and mapped to current scenes there. The current renderers do not execute those snapshots."
 }

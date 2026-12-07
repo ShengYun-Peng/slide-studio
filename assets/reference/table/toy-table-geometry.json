@@ -1,0 +1,166 @@
+{
+  "viewbox": [
+    0,
+    0,
+    380,
+    288
+  ],
+  "output_size": [
+    3040,
+    2304
+  ],
+  "cells": [
+    {
+      "text": "Symptom",
+      "x": 13,
+      "y": 85,
+      "box": [
+        2,
+        4,
+        142,
+        141
+      ],
+      "row": 0,
+      "column": 0,
+      "rowspan": 2,
+      "colspan": 1
+    },
+    {
+      "text": "Blood Pressure",
+      "x": 154,
+      "y": 51,
+      "box": [
+        144,
+        4,
+        234,
+        70
+      ],
+      "row": 0,
+      "column": 1,
+      "rowspan": 1,
+      "colspan": 2
+    },
+    {
+      "text": "Systolic",
+      "x": 154,
+      "y": 122,
+      "box": [
+        144,
+        74,
+        113,
+        71
+      ],
+      "row": 1,
+      "column": 1,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "Diastolic",
+      "x": 266,
+      "y": 122,
+      "box": [
+        257,
+        74,
+        121,
+        71
+      ],
+      "row": 1,
+      "column": 2,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "Fever",
+      "x": 13,
+      "y": 191,
+      "box": [
+        2,
+        145,
+        142,
+        70
+      ],
+      "row": 2,
+      "column": 0,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "120",
+      "x": 154,
+      "y": 191,
+      "box": [
+        144,
+        145,
+        113,
+        70
+      ],
+      "row": 2,
+      "column": 1,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "80",
+      "x": 266,
+      "y": 191,
+      "box": [
+        257,
+        145,
+        121,
+        70
+      ],
+      "row": 2,
+      "column": 2,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "Headache",
+      "x": 13,
+      "y": 261,
+      "box": [
+        2,
+        215,
+        142,
+        70
+      ],
+      "row": 3,
+      "column": 0,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "132",
+      "x": 154,
+      "y": 261,
+      "box": [
+        144,
+        215,
+        113,
+        70
+      ],
+      "row": 3,
+      "column": 1,
+      "rowspan": 1,
+      "colspan": 1
+    },
+    {
+      "text": "90",
+      "x": 266,
+      "y": 261,
+      "box": [
+        257,
+        215,
+        121,
+        70
+      ],
+      "row": 3,
+      "column": 2,
+      "rowspan": 1,
+      "colspan": 1
+    }
+  ],
+  "source": "inputs/original-toy-table.png",
+  "note": "Faithful presentation facsimile; same values and row/column spans. Geometry is explanatory, not claimed as measured prediction."
+}

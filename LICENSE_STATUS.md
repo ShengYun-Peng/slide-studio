@@ -16,7 +16,7 @@ Asset groups have different roles:
 | `assets/research/` | Packaged synthetic teaching material used by the richer training demos. Provenance identifies the defense source; the table is illustrative, not clinical data. |
 | `assets/device/` | Apple hardware movie and screen-registration data used by the current high-fidelity device demo. The original footage and derivative gallery composite are local-review assets; public redistribution has not been cleared. |
 | `assets/cinematic/tesla-reference/` | Tesla vector logo and Cybercab footage used only by the Tesla AI variant. The derived Tesla demo is also a local reference; public redistribution has not been cleared. |
-| `assets/reference/` | Optional historical footage, figure exports, and recipes retained for study. This archive is excluded from Git by default and is not a runtime dependency of the neutral examples. |
+| `assets/reference/` | Selected historical figure exports, recipes, geometry, timing, and documentation are included in Git for preservation and adaptation. Shared footage and table assets are referenced at their canonical paths rather than duplicated. Historical scripts are references, not standalone supported renderers. Inclusion does not change the provenance or third-party rights recorded for an asset. |
 
 The polished device composition needs its hardware source; it is not an
 asset-free procedural laptop. The neutral cinematic title remains usable without

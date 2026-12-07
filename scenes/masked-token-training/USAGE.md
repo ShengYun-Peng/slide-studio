@@ -52,4 +52,4 @@ Geometry uses a 1920×1080 design canvas and scales with the output dimensions. 
 
 ## Provenance
 
-See `assets/research/provenance.json`. The optional historical source `assets/reference/recipes/masked-token-training.swift.txt` contains both training steps; it is not a runtime dependency. The runnable version uses only the packaged table image and project code. All token values are synthetic teaching data.
+See `assets/research/provenance.json`. The bundled historical source `assets/reference/recipes/masked-token-training.swift.txt` contains both training steps; it is not a runtime dependency. The runnable version uses only the packaged table image and project code. All token values are synthetic teaching data.
